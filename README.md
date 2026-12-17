@@ -6,6 +6,41 @@
 
 [คู่มือติดตั้งและแก้ปัญหา](phase3/README.md) · [หน้าจับเวลา](phase3/TimingGate.html) · [หน้าตั้งค่า](phase3/Settings.html)
 
+## เว็บแอปจัดการคิวและกระดานผลสด (Production / Vercel)
+
+สามารถใช้งานเว็บแอปเวอร์ชันออนไลน์ได้ทันทีโดยไม่ต้องติดตั้งเซิร์ฟเวอร์เอง:
+
+- **หน้าแรก:** https://timing-gate.vercel.app
+- **หน้าควบคุมสนาม / Admin (เชื่อม USB Master ผ่าน Web Serial):** https://timing-gate.vercel.app/admin
+- **หน้านักวิ่งสแกนเข้าคิว:** https://timing-gate.vercel.app/join
+- **หน้ากระดานผลสด (Leaderboard):** https://timing-gate.vercel.app/board
+
+> **หมายเหตุ:** Web Serial API สำหรับเชื่อมต่อบอร์ด Master ผ่านสาย USB รองรับบน **Google Chrome** และ **Microsoft Edge** บนคอมพิวเตอร์ (ทำงานได้ทันทีบน HTTPS ของ Vercel) ส่วนนักวิ่งสามารถใช้มือถือสแกน QR Code ผ่านอินเทอร์เน็ต 4G/5G เพื่อเข้าคิวและดูผลแบบเรียลไทม์ได้เลย
+
+### ความสามารถหลัก (`web/` — Next.js 15 + Supabase + Web Serial)
+
+- จัดการสนามวิ่งด้วยรหัสสนาม (Session Code) และ PIN ผู้ดูแล รองรับทั้งโหมดแข่งขัน (`event`) และโหมดซ้อมวนคิว (`training_loop`)
+- จัดคิวอัตโนมัติ (Running / On-Deck / Waiting) นักวิ่งสแกน QR Code จากมือถือเพื่อลงทะเบียนหรือ Claim ชื่อจากไฟล์ CSV และติดตามผลส่วนตัว + สถิติ PR ผ่านหน้า `/r/[token]`
+- เชื่อมต่อ Master ผ่าน **Web Serial (115200 baud)** พร้อมโหมดจำลองฮาร์ดแวร์ (Simulator), Outbox ซิงค์อัตโนมัติเมื่อเน็ตหลุด, หน้าต่าง **Log ฮาร์ดแวร์ & Error** (คัดลอก/ดาวน์โหลด `.txt` ได้) และส่งออกผลเป็น CSV (UTF-8 BOM)
+
+### วิธีรันเว็บแอปและทดสอบในเครื่อง (`web/`)
+
+1. ตั้งค่าฐานข้อมูล Supabase ด้วย SQL migrations ใน `web/supabase/migrations/` ตามลำดับ (`001_init_timing_gate.sql`, `002_grant_select_public_tables.sql`, `003_admin_delete_session.sql`)
+2. คัดลอก `web/.env.example` เป็น `web/.env.local` แล้วกรอก `NEXT_PUBLIC_SUPABASE_URL` และ `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`
+3. ติดตั้ง dependencies และรันเซิร์ฟเวอร์พัฒนา:
+
+```powershell
+cd web
+npm install
+npm run dev
+```
+
+รันชุดทดสอบอัตโนมัติทั้ง Unit, Supabase Integration และ HTTP (23 เคส) ด้วย:
+
+```powershell
+npm test
+```
+
 ## เริ่มใช้งานจากซอร์ส
 
 ```powershell
@@ -65,6 +100,7 @@ GPIO27 → Gate.h → คิวเหตุการณ์ → RF24 → Master �
 
 | งาน | จุดที่ควรอ่านหรือแก้ |
 |---|---|
+| เว็บแอป Next.js + Supabase จัดการคิว, QR เช็กอิน, กระดานผลสด, Web Serial และ Log ฮาร์ดแวร์ | [web/](web/) และ [supabase/migrations/](web/supabase/migrations/) |
 | ตรวจขอบสัญญาณ กรองพัลส์ คิว ไฟ เสียง และแบตเตอรี่ | [Gate.h](phase3/TimingGateV3/Gate.h) และ [Config.h](phase3/TimingGateV3/Config.h) |
 | รับส่งตรงหรือผ่านเกตทวนสัญญาณ เก็บผลและสถิติ | [TimingGateMaster.ino](phase3/TimingGateMaster/TimingGateMaster.ino) และ [TimingGateV3.ino](phase3/TimingGateV3/TimingGateV3.ino) |
 | ตรวจคำสั่งตั้งค่า เทียบนาฬิกา และจับคู่จุดเริ่มกับจุดจบ | [Course.h](phase3/TimingGateMaster/Course.h) |
