@@ -1,0 +1,540 @@
+<!doctype html>
+<html lang="th"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Timing Gate · จับเวลา</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f0f3f1;color:#182c29;font:16px/1.6 system-ui,"Leelawadee UI",sans-serif}main{max-width:960px;margin:auto;padding:28px 20px}header,nav,.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}h1{font-size:1.6rem;margin:0;letter-spacing:-.04em}h2{font-size:1.15rem;margin:0 0 12px}button{font:inherit;cursor:pointer;border:1px solid #55716a;border-radius:8px;padding:8px 18px;background:white;color:#183630}button:disabled{cursor:wait;opacity:.65}button:focus-visible{outline:3px solid #de9320;outline-offset:3px}#usb{background:#173e36;color:white}nav{justify-content:flex-start;margin:24px 0 14px}#modeControls button[aria-pressed=true]{background:#cbf58b;border-color:#76a449;font-weight:700}.hero{background:#123b34;color:#f4faed;border-radius:18px;padding:clamp(20px,5vw,42px)}.clock{font:600 clamp(2.6rem,10vw,6.2rem)/1.3 ui-monospace,Consolas,monospace;color:#d6ff98;letter-spacing:-.06em}section.panel{background:white;border:1px solid #d3ddda;border-radius:14px;margin-top:16px;padding:22px}.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:18px}dt,small{color:#50645e}dd{margin:2px 0;font-weight:650}dl,p{margin:0}table{width:100%;border-collapse:collapse;text-align:left}th,td{padding:9px 0;border-bottom:1px solid #e1e8e4}td:last-child,th:last-child{text-align:right}#notice{color:#8a440a}header p{font-size:.9rem;color:#50645e}
+#picker:not([hidden]){display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:14px}
+#picker button{text-align:left;padding:12px 16px;background:white;border-color:#c5d3cd;border-radius:12px}
+#picker button[aria-pressed=true]{border-color:#146456;box-shadow:inset 0 0 0 1px #146456;background:#f6ffed}
+#picker strong,#picker span{display:block}
+#picker span{font-size:.88rem;color:#556864}
+#picker [data-live=true] span{color:#09674c}
+#picker [data-loss=true] span{color:#a13915}
+#picker small{display:block;font-size:.82rem;font-variant-numeric:tabular-nums}
+#picker [data-quality] strong:before{content:"";display:inline-block;width:.65em;height:.65em;border-radius:50%;margin-right:.5em;background:#92a19e}
+#picker [data-quality=good] strong:before{background:#108357}
+#picker [data-quality=weak] strong:before{background:#c47a00}
+#picker [data-quality=lost] strong:before{background:#c84229}
+#network{margin-top:16px;padding-top:14px;border-top:1px solid #d3ddda;font-variant-numeric:tabular-nums}
+#network dd{font-size:1.1rem}
+#network small{font-size:.85rem;font-weight:400;display:block}
+#pulse{margin-top:12px;color:#325952;font-variant-numeric:tabular-nums}
+#beam[data-hit=true]{color:#b3341e}
+@media(max-width:560px){#picker:not([hidden]){gap:6px}#picker button{padding:10px 6px}#picker span{font-size:.8rem}}
+#settings{scroll-margin-top:210px}
+fieldset{min-width:0;border:0;margin:0;padding:0 18px 14px}
+.setupGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:12px}
+.setupGrid label{min-width:0}.setupGrid label,.setupGrid small,#lightNote{font-size:.88rem;color:#425f58;display:block}
+.setupGrid select{display:block;width:100%;border:1px solid #bdcfc9;border-radius:8px;font:inherit;color:#133c34;padding:9px 6px;margin-top:4px;background:white}
+.course{border-radius:10px;padding:14px;background:#f0f7f3;align-items:center;grid-template-columns:1fr 1fr 1.35fr}
+#preview{color:#095942;font-size:1.08rem}.choose{margin:18px 0 10px}.choose .row{gap:6px}
+#settings button{padding:7px 12px;font-size:.9rem}#settings button[aria-pressed=true],#apply{background:#12483d;color:white}
+#lightNote{margin:12px 0}.actions{justify-content:flex-start}.feedback{padding:12px 18px;background:#edf5f3;font-size:.9rem}
+#syncInfo{flex:1;min-width:190px}#settings :disabled{cursor:default;opacity:.6}
+@media(max-width:650px){.course{grid-template-columns:1fr 1fr}.course div{grid-column:1/-1}.setupGrid:not(.course){grid-template-columns:repeat(2,minmax(0,1fr))}.choose .row{gap:3px}#settings button{padding:7px 9px}}
+[hidden]{display:none!important}
+#pages{border-bottom:1px solid #bdcfc8;gap:22px;margin-bottom:20px}
+#pages a,.backLink{display:inline-flex;align-items:center;gap:9px;color:#40625b;text-decoration:none;padding:10px 6px 12px;font-size:1.03rem;font-weight:650}
+#pages a{border-bottom:3px solid transparent;margin-bottom:-1px}
+#pages a[aria-current=page]{border-color:#08735a;color:#065d49}
+#pages svg{width:21px;height:21px;stroke:currentColor;stroke-width:1.8;fill:none}
+a:focus-visible,select:focus-visible{outline:3px solid #de9320;outline-offset:2px}
+#pages .linkDot{width:8px;height:8px;display:inline-block;border-radius:50%;background:#899e97;margin-right:7px}
+#pages .linkDot[data-up=true]{background:#078959}
+#masterState{margin-left:auto;font-size:.87rem;color:#405c55}
+#settings{background:transparent;border:0;overflow:visible}
+#settings h2{font-size:1.5rem;margin:0}
+#settings h3{font-size:1.07rem;margin:0}
+.sectionNumber{font:600 .85rem ui-monospace,monospace;padding:4px 7px;border-radius:6px;background:#e0f3e9;color:#086149;margin-right:10px}
+.settingsCard{background:#fff;border:1px solid #d1ded9;border-radius:16px;padding:20px;margin:15px 0}
+#editor{padding:0}
+.course{background:transparent;padding:0;margin-top:14px;gap:18px}
+.course>div{background:#eaf6ee;border-radius:12px;padding:13px 16px}
+.choose{margin:0 0 14px}.choose b{margin-right:auto}
+#settings .choose button{padding:6px 13px}
+#settings .setupGrid:not(.course){grid-template-columns:repeat(3,minmax(0,1fr));gap:15px}
+#settings .setupGrid label{font-size:.92rem;font-weight:500}
+.setupGrid select{padding:10px 7px;font-weight:400;min-height:44px;cursor:pointer}
+#lightNote{margin-bottom:2px}#gateAck{display:block;color:#355951}#gateAck[data-pending=true]{color:#8a440a}
+.colorSample{display:flex;align-items:center;justify-content:space-evenly;gap:16px;border-radius:12px;background:#113a34;color:white;padding:14px 20px;margin-bottom:16px}
+.colorSample span{font-size:.92rem;white-space:nowrap}
+.sampleStrip{height:14px;width:min(160px,25vw);background:repeating-linear-gradient(to right,currentColor 0 5%,transparent 5% 6.25%);border-radius:3px}
+.sampleState{display:flex;align-items:center;gap:14px}
+#profile{color:#426359;font-size:.92rem}
+.actions{padding:0 0 15px;gap:8px}
+.feedback{border:1px solid #cadaD4;border-radius:12px;gap:12px;background:white}
+#syncInfo,#mainStatus{font-size:.91rem}
+#settings .actions button{padding:10px 16px}
+#settings #apply{margin-left:auto;background:#09624f;font-weight:650}
+#settings .secondary{border-color:#cad8d1}
+#settings .backLink{font-size:.93rem;padding:0;color:#006851}
+#settings .note{display:block;margin-top:12px;line-height:1.7}
+#modeControls{margin:0 0 14px}
+#mainStatus{margin-left:auto;color:#4b625c;max-width:52%}
+#notice:not(:empty){margin-bottom:14px;padding:9px 14px;background:#fff1dd;border-radius:8px}
+#lightPreview[data-off=true] .sampleStrip{color:#57746d!important}
+@media(max-width:760px){
+ #settings .setupGrid:not(.course){grid-template-columns:repeat(2,minmax(0,1fr))}
+ .settingsCard{padding:14px}.colorSample{padding:12px;gap:8px}.sampleState{flex-direction:column;gap:6px}.sampleState:last-child{flex-direction:column-reverse}
+ #settings #apply{margin-left:0}#mainStatus{max-width:none;flex-basis:100%}#masterState{font-size:.8rem}
+}
+@media(max-width:510px){#pages{gap:14px}#pages a{font-size:.95rem}#masterState{margin-left:0}#pages svg{width:17px}#settings .setupGrid:not(.course){grid-template-columns:1fr}.course{gap:10px}.actions #apply{width:100%}.choose{gap:10px}}
+#modeControls{justify-content:flex-start}
+#modeControls button{font-size:.94rem;padding:8px 12px}
+@media(max-width:440px){main{padding:16px 12px}.course{grid-template-columns:1fr}.sampleStrip{width:22vw}#pages{gap:10px}#pages a{padding-inline:0}#pages a svg{display:none}.backLink{margin:0}}
+</style>
+<main><header><div><h1>Timing Gate</h1><p>ตัวรับ ESP32-S3 ผ่าน USB</p></div><div class="row"><button id="resume" hidden>เชื่อมต่อ CH343 อีกครั้ง</button><button id="usb">เชื่อมต่อ USB</button></div></header>
+<nav id="pages" aria-label="หน้าหลัก">
+<a href="#timer" id="timerTab" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="14" r="8.4"/><path d="M9 2h6M12 2v3M18 8l2.5-2.5M12 14l4-4"/></svg>หน้าจับเวลา</a>
+<a href="#settings" id="settingsTab"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h8m5 0h3M4 17h3m5 0h8"/><circle cx="14.5" cy="7" r="2.5"/><circle cx="9.5" cy="17" r="2.5"/></svg>ตั้งค่า</a>
+<span id="masterState"><i id="masterDot" class="linkDot"></i><span id="masterLabel">รอ USB</span></span>
+</nav>
+<p id="notice" role="status"></p>
+<section id="settings" hidden aria-label="ตั้งค่า">
+<div class="row"><h2>ตั้งค่าระบบ</h2><a class="backLink" href="#timer">กลับหน้าจับเวลา →</a></div>
+<div>ค่าที่ใช้อยู่ · <span id="profile"></span></div>
+<div class="row feedback" id="lockInfo" hidden>กำลังจับเวลาอยู่ การกลับโหมดติดตั้งจะยกเลิกรอบที่ยังไม่จบ<button id="toInstall">กลับโหมดติดตั้ง</button></div>
+<fieldset id="editor">
+<section class="settingsCard">
+<h3><span class="sectionNumber">01</span>จุดเริ่มและจุดจบ</h3>
+<div class="setupGrid course">
+<label>เริ่มที่<select id="fromGate"><option value="0" selected>แต่ละเกตแยกกัน · default</option><option value="1">เกต 1</option><option value="2">เกต 2</option><option value="3">เกต 3</option></select></label>
+<label>จบที่<select id="toGate"><option value="0" selected>เกตเดิม · default</option><option value="1">เกต 1</option><option value="2">เกต 2</option><option value="3">เกต 3</option></select></label>
+<div><strong id="preview"></strong><small id="courseNote"></small></div>
+</div>
+</section>
+<section class="settingsCard">
+<div class="row choose"><h3><span class="sectionNumber">02</span>ไฟและเสียง</h3><div class="row" role="group" aria-label="เลือกเกตเพื่อตั้งค่า"><button id="edit1">เกต 1</button><button id="edit2">เกต 2</button><button id="edit3">เกต 3</button></div><button id="copyAll">ใช้ค่านี้กับทุกเกต</button></div>
+<div class="colorSample" id="lightPreview" aria-label="ตัวอย่างสีไฟ">
+<div class="sampleState"><span id="beforeLabel"></span><div class="sampleStrip" id="beforeColor"></div></div>
+<span aria-hidden="true">→</span>
+<div class="sampleState"><div class="sampleStrip" id="afterColor"></div><span id="afterLabel"></span></div>
+</div>
+<div class="setupGrid">
+<label>ไฟก่อนผ่าน<select id="idle"><option value="0" selected>เขียว · default</option><option value="1">แดง</option><option value="2">น้ำเงิน</option><option value="3">เหลือง</option><option value="4">ขาว</option><option value="5">ปิดไฟ</option></select></label>
+<label>ไฟหลังผ่าน<select id="hitColor"><option value="0">เขียว</option><option value="1" selected>แดง · default</option><option value="2">น้ำเงิน</option><option value="3">เหลือง</option><option value="4">ขาว</option><option value="5">ปิดไฟ</option></select></label>
+<label>ระยะเวลาแสดงไฟหลังผ่าน<select id="hold"><option value="0" selected>อัตโนมัติ · default</option><option value="1">0.25 วินาที</option><option value="2">1 วินาที</option><option value="3">2 วินาที</option><option value="4">5 วินาที</option><option value="5">ติดค้างจนล้างไฟ</option></select></label>
+<label>ความสว่าง<select id="brightness"><option value="0" selected>50% · default</option><option value="1">15%</option><option value="2">30%</option><option value="3">ปิดทั้งแถบ</option></select></label>
+<label>รูปแบบไฟ<select id="effect"><option value="0" selected>ค่อย ๆ สว่างและหรี่ · default</option><option value="1">สว่างคงที่</option></select></label>
+<label>เสียงเมื่อผ่าน<select id="mute"><option value="0" selected>เปิด · default</option><option value="1">ปิด</option></select></label>
+<label>กันนับซ้ำตอนจับเวลา<select id="lockout"><option value="0" selected>350 ms · default</option><option value="1">150 ms</option><option value="2">500 ms</option><option value="3">1,000 ms</option><option value="4">2,000 ms</option></select></label>
+<label>ไฟสถานะวิทยุ<select id="strip"><option value="0" selected>แสดง 6 ดวงท้าย · default</option><option value="1">ใช้ทั้งแถบแสดงสีเกต</option></select></label>
+</div>
+<small id="lightNote"></small>
+<small id="gateAck"></small>
+</section>
+<div class="row actions"><button class="secondary" id="restore">คืนค่า default ทุกเกต</button><button class="secondary" id="discard">ยกเลิกการแก้ไข</button><button id="apply">ส่งค่าไปยัง Master</button></div>
+</fieldset>
+<div class="row feedback"><span id="syncInfo" role="status"></span><button id="unlatch">ล้างไฟค้างทุกเกต</button></div>
+<small class="note">กดส่งค่าเพื่อใช้งานกับบอร์ด เมื่อรีเซ็ต Master ระบบจะกลับไปใช้ค่า default</small>
+</section>
+<div id="timerPage">
+<div class="row" id="modeControls" role="group" aria-label="โหมดใช้งาน"><button id="install" aria-pressed="true">ติดตั้ง</button><button id="timing" aria-pressed="false">จับเวลา</button><button id="clearLive">ล้างไฟค้างทุกเกต</button><span id="mainStatus"></span></div>
+<div id="picker" role="group" aria-label="เลือกเกตที่ต้องการดู">
+<button id="pick1"><strong>เกต 1</strong><span id="state1"></span><small id="rx1"></small></button>
+<button id="pick2"><strong>เกต 2</strong><span id="state2"></span><small id="rx2"></small></button>
+<button id="pick3"><strong>เกต 3</strong><span id="state3"></span><small id="rx3"></small></button>
+</div>
+<div class="hero"><div id="modeTitle">โหมดติดตั้ง</div><div id="clock" class="clock">00:00.000</div><p id="hint" role="status"></p></div>
+<section class="panel"><h2>สถานะเกต</h2><dl class="metrics"><div><dt>ลำแสง</dt><dd id="beam">—</dd></div><div><dt>วิทยุ</dt><dd id="radio">—</dd></div><div><dt>แรงดัน / กระแส</dt><dd id="power">—</dd></div><div><dt>เส้นทางจาก Master</dt><dd id="signal">—</dd></div></dl>
+<p id="pulse" hidden></p>
+<div id="network" hidden>
+<p id="stability" hidden></p>
+<dl class="metrics">
+<div><dt>รับได้ / คำขอสะสม</dt><dd id="packets">—</dd></div>
+<div><dt>แพ็กเก็ตต่อวินาที</dt><dd id="rate">—</dd></div>
+<div><dt>ตอบกลับ 20 รอบล่าสุด</dt><dd id="window">—</dd></div>
+<div><dt>Master ส่งซ้ำ / กำลังส่ง</dt><dd id="retry">—</dd><small id="gatePA"></small></div>
+</dl>
+<small><b id="channel"></b>นับคำตอบตั้งแต่ Master เปิดเครื่อง · การส่งซ้ำวัดที่ช่วงแรกจาก Master</small>
+</div></section>
+<section class="panel"><div class="row"><h2>บันทึกเวลา</h2><small>เก็บในเบราว์เซอร์เครื่องนี้</small></div><table><thead><tr><th>รอบ</th><th>วันที่และเวลา</th><th>เวลาที่ใช้</th></tr></thead><tbody id="rows"></tbody></table></section></div></main>
+<script>
+'use strict';
+const el=id=>document.getElementById(id);
+function showPage(hash){
+  const config=hash==='#settings';
+  el('settings').hidden=!config;
+  el('timerPage').hidden=config;
+  el('settingsTab').setAttribute('aria-current',config?'page':'false');
+  el('timerTab').setAttribute('aria-current',config?'false':'page');
+  document.title='Timing Gate · '+(config?'ตั้งค่า':'จับเวลา');
+}
+if(typeof window!=='undefined'){
+  window.addEventListener('hashchange',()=>{showPage(window.location.hash);window.scrollTo(0,0);});
+  showPage(window.location.hash);
+}
+const key='timing-gate.phase3.v1';
+let records=[], port=null, reader=null;
+try {const data=JSON.parse(localStorage.getItem(key)||'[]');if(Array.isArray(data)) records=data.filter(r=>r && Number.isFinite(r.ms)&&Number.isFinite(r.at));} catch {el('notice').textContent='อ่านบันทึกในเบราว์เซอร์ไม่ได้';}
+function format(ms){
+  ms=Math.floor(ms);
+  return String(Math.floor(ms/60000)).padStart(2,'0')+':'+String(Math.floor(ms/1000)%60).padStart(2,'0')+'.'+String(ms%1000).padStart(3,'0');
+}
+function drawRecords(){
+  const body=el('rows');body.replaceChildren();
+  records.slice().reverse().forEach((r,i)=>{
+    const row=body.insertRow();for(const value of [String(records.length-i)+" · G"+(r.origin?r.origin+" → G":"")+r.gate,new Date(r.at).toLocaleString('th-TH'),format(r.ms)])row.insertCell().textContent=value;
+  });
+  if(!records.length){const cell=body.insertRow().insertCell();cell.colSpan=3;cell.textContent='ยังไม่มีรอบที่จับเวลาเสร็จ';cell.style.textAlign='center';}
+}
+const gates=new Map();
+const quality=new Map();
+const paName=['LOW','MAX','MIN','HIGH'];
+const links=new Map();
+const timeoutMs=3000;
+function lastReply(id,g){
+  const l=links.get(id);
+  return l && l.at>=g.at ? l.at-l.age : g.at;
+}
+function usbStale(now){return masterAt!==null && now-masterAt>=timeoutMs;}
+function isLive(id,g,now){
+  return !!port && !!g && !usbStale(now) && now-lastReply(id,g)<timeoutMs;
+}
+const pulses=new Map();
+const flashes=new Map();
+const digits=new Intl.NumberFormat('en-US');
+function statsFor(id,now){
+  const q=quality.get(id);
+  return port && !el('picker').hidden && q && now-q.at<3000?q:null;
+}
+let epoch=0, linkDiagnostic='', linkAt=null, masterAt=null, selected=1, pinned=false;
+const running=new Map();
+const defaults=[0,0,8,8,8],fields=[["idle",0,7],["hitColor",3,7],["hold",6,7],["brightness",9,3],["effect",11,1],["mute",12,1],["lockout",13,7],["strip",16,1]];
+let draft=defaults.slice(),active=defaults.slice(),editing=1,settingsSeen=false,dirty=false,
+    confirming=false,appliedMask=0,syncedMask=0,pairSince=null,pairResult=0;
+function courseName(a,b){
+  return !a?'แยกแต่ละเกต':a===b?'เกต '+a+' เริ่มและจบ':'เกต '+a+' → เกต '+b;
+}
+function pairMode(){return active[0]!==active[1];}
+function ready(mask){return active.slice(0,2).every(n=>mask&(1<<n));}
+function populate(){
+  el('fromGate').value=String(draft[0]);
+  el('toGate').value=String(draft[0]===draft[1]?0:draft[1]);
+  el('toGate').disabled=!draft[0];
+  el('preview').textContent=courseName(draft[0],draft[1]);
+  el('courseNote').textContent=draft[0]!==draft[1]?'ครั้งละ 1 คน · ต้องเทียบเวลาทั้งสองเกตก่อนเริ่ม':'ผ่านเกตเดิมครั้งแรกเพื่อเริ่ม ครั้งถัดไปเพื่อจบ';
+  for(let i=1;i<=3;i++)el('edit'+i).setAttribute('aria-pressed',String(editing===i));
+  const bits=draft[editing+1];
+  for(const [name,shift,mask] of fields)el(name).value=String((bits>>shift)&mask);
+  const colors=['เขียว','แดง','น้ำเงิน','เหลือง','ขาว','ปิดไฟ'];
+  const palette=['#6ef4a0','#ff615a','#63b8ff','#ffdf56','#ffffff','#57746d'];
+  const off=((bits>>9)&3)===3;
+  for(const [name,label,index] of [['before','ก่อนผ่าน',bits&7],['after','หลังผ่าน',(bits>>3)&7]]){
+    el(name+'Label').textContent=label+' · '+colors[off?5:index];
+    el(name+'Color').style.color=palette[index];
+  }
+  el('lightPreview').dataset.off=String(off);
+  el('lightNote').textContent='เกต '+editing+' · '+(bits===8?'default · ':'')+
+    ((bits&7)===((bits>>3)&7)?'สีเดิมทั้งก่อนและหลังผ่าน · ':'')+
+    ['อัตโนมัติ · จับเวลา 2 วินาที · ติดตั้งแสดงตอนบังและอย่างน้อย 250 ms','แสดง 0.25 วินาที','แสดง 1 วินาที','แสดง 2 วินาที','แสดง 5 วินาที','ไฟค้างจนกดล้าง เปลี่ยนโหมด หรือส่งค่าใหม่'][(bits>>6)&7];
+}
+function modified(){dirty=String(draft)!==String(active);confirming=false;populate();status();}
+el('fromGate').onchange=()=>{
+  draft[0]=Number(el('fromGate').value);draft[1]=draft[0]?(Number(el('toGate').value)||draft[0]):0;modified();
+};
+el('toGate').onchange=()=>{draft[1]=Number(el('toGate').value)||draft[0];modified();};
+for(let i=1;i<=3;i++)el('edit'+i).onclick=()=>{editing=i;populate();};
+for(const [name,shift,mask] of fields)el(name).onchange=()=>{
+  draft[editing+1]=(draft[editing+1]&~(mask<<shift))|(Number(el(name).value)<<shift);modified();
+};
+el('copyAll').onclick=()=>{draft.fill(draft[editing+1],2);modified();};
+el('restore').onclick=()=>{draft=defaults.slice();modified();};
+el('apply').onclick=()=>{
+  if(epoch||!port||!settingsSeen)return;
+  confirming=true;el('notice').textContent='';command('!'+draft.join(',')+'\n');status();
+};
+el('discard').onclick=()=>{draft=active.slice();modified();};
+el('toInstall').onclick=()=>command('i');
+el('clearLive').onclick=el('unlatch').onclick=()=>command('u');
+function settingsStatus(now){
+  const connected=port && settingsSeen && !usbStale(now);
+  el('masterDot').dataset.up=String(!!connected);
+  el('masterLabel').textContent=!port?'รอ USB':usbStale(now)?'USB ขาดการติดต่อ':connected?'Master ออนไลน์':'รอ Master';
+  el('lockInfo').hidden=!epoch;
+  el('toInstall').disabled=el('install').disabled=!port || usbStale(now);
+  el('clearLive').disabled=!connected;
+  el('discard').disabled=!dirty && !confirming;
+  el('editor').disabled=!!epoch;
+  el('apply').disabled=!connected || !!epoch;
+  el('unlatch').disabled=!connected;
+  el('timing').disabled=!port || usbStale(now) || !!epoch || dirty || confirming ||
+    (!!active[0] && (!connected || !ready(appliedMask)));
+  const confirmed=[1,2,3].filter(n=>appliedMask&(1<<n)).join(', ');
+  const gateConfirmed=connected && !!(appliedMask&(1<<editing));
+  const pending=draft[editing+1]!==active[editing+1];
+  el('gateAck').dataset.pending=String(pending || (!!connected && !gateConfirmed));
+  el('gateAck').textContent='เกต '+editing+' · '+(pending?'ยังไม่ได้ส่งค่าไฟและเสียงที่แก้ไข':
+    !connected?'รอเชื่อมต่อ Master':gateConfirmed?'ยืนยันค่าแล้ว':'ยังไม่ยืนยัน · ตรวจการเชื่อมต่อและรุ่นเฟิร์มแวร์');
+  el('profile').textContent=courseName(active[0],active[1])+(String(active)===String(defaults)?' · default':'');
+  el('mainStatus').textContent=el('profile').textContent+
+    (confirming?' · รอ Master ยืนยัน':dirty?' · มีค่าที่ยังไม่ได้ส่งในหน้าตั้งค่า':
+     connected && active[0] && !ready(appliedMask)?' · รอการยืนยันจากเกต '+[...new Set(active.slice(0,2))].filter(n=>!(appliedMask&(1<<n))).join(', '):'');
+  el('syncInfo').textContent=!port?'เชื่อมต่อ USB เพื่อส่งค่า':!connected?'รอข้อมูลตั้งค่าจาก Master รุ่นใหม่':
+    confirming?'รอ Master ยืนยัน · ส่งซ้ำได้หากยังไม่ตอบ':dirty?'ยังไม่ได้ส่งค่า · กดส่งค่าไปยัง Master':
+    (epoch?'กลับโหมดติดตั้งเพื่อแก้ค่า':'Master รับค่าแล้ว')+' · เกตที่ยืนยัน '+(confirmed||'ยังไม่มี')+
+    (pairMode() && !ready(appliedMask)?' · รอเกตเริ่มและจบที่ใช้เฟิร์มแวร์ใหม่':'');
+}
+function receiveSettings(v){
+  if(v.length!==8 || !v.every(n=>Number.isSafeInteger(n)&&n>=0) || v[0]>3 || v[1]>3 ||
+    (!v[0])!==(!v[1]) || v.slice(2,5).some(n=>n>131071) || v[5]>14 || v[6]>14)return;
+  masterAt=performance.now();
+  const incoming=v.slice(0,5), changed=String(active)!==String(incoming);
+  if(changed)pairResult=0;
+  if(incoming[0] && incoming[0]===incoming[1] && (!settingsSeen || changed)){
+    selected=incoming[0];pinned=true;
+  }
+  active=incoming;appliedMask=v[5];syncedMask=v[6];
+  if(String(active)===String(draft)){dirty=false;confirming=false;}
+  if(!dirty && !confirming && (!settingsSeen||changed)){draft=active.slice();populate();}
+  settingsSeen=true;
+  pairSince=v[7]?masterAt-(v[7]-1):null;
+  status();
+}
+populate();
+async function command(c){
+  if(!port?.writable || port.writable.locked)return;
+  const w=port.writable.getWriter();
+  try{await w.write(new TextEncoder().encode(c));}catch{el('notice').textContent='ส่งคำสั่งไม่สำเร็จ';}finally{w.releaseLock();}
+}
+el('install').onclick=()=>command('i');el('timing').onclick=()=>command('t');
+function radioStatus(id,g,now){
+  if(!port)return '—';
+  if(masterAt===null)return 'รอข้อมูลจาก Master';
+  if(usbStale(now))return 'Master หยุดส่งข้อมูลทาง USB';
+  if(el('picker').hidden && now-linkAt<2500){
+    if(linkDiagnostic.includes('MASTER_RADIO_INIT_FAILED'))return 'ตรวจวิทยุบน Master';
+    if(linkDiagnostic.includes('G1=NO_DATA'))return 'ยังไม่ได้รับข้อมูลเกต 1';
+    if(linkDiagnostic.includes('G1=RX_ONLY'))return 'รับข้อมูลได้ · รอเกตยืนยันขากลับ';
+    if(linkDiagnostic.includes('G1=LINK_OK') && g && now-g.at<3000)return 'ติดต่อได้ทั้งสองทาง';
+  }
+  if(isLive(id,g,now)){
+    if(now-lastReply(id,g)>=1200)return 'สัญญาณขาดช่วง · รอคำตอบ';
+    const q=statsFor(id,now);
+    if(!q)return el('picker').hidden?'รับข้อมูลได้':'ติดต่อได้ทั้งสองทาง';
+    if(!q.ok)return 'รอเกตตอบกลับ';
+    if(q.ok<q.samples)return 'ตอบกลับไม่ครบ';
+    if(q.samples<20)return 'กำลังทดสอบ';
+    if(q.retries)return 'ตอบครบ มีการส่งซ้ำ';
+    return 'ติดต่อได้ทั้งสองทาง';
+  }
+  // A previous failed poll is superseded by a newer gate report.
+  if(linkAt===null || now-linkAt>=4500 || (g && linkAt<=g.at))return 'รอข้อมูลเกต '+id;
+  if(/MASTER_(RADIO_INIT_FAILED|SPI_LOST|CONFIG_LOST)/.test(linkDiagnostic))return 'ตรวจวิทยุบน Master';
+  const direct=linkDiagnostic.match(new RegExp('G'+id+'=([A-Z_]+)'))?.[1];
+  if(direct==='NO_ACK')return 'ไม่ได้รับ ACK จากเกต '+id;
+  if(direct==='RF_ACK')return 'ได้รับ ACK รอข้อมูลเกต';
+  return 'รอข้อมูลเกต '+id;
+}
+function routeText(id,path){
+  const a=id%3+1,b=a%3+1;
+  const via=[[],[a],[b],[a,b],[b,a]][path];
+  return via?['Master',...via.map(n=>'G'+n),'G'+id].join(' → '):'—';
+}
+function status(){
+  const now=performance.now();
+  if(!pinned && !isLive(selected,gates.get(selected),now))
+    selected=[1,2,3].find(n=>isLive(n,gates.get(n),now)) || selected;
+  const id=selected, g=gates.get(id), live=isLive(id,g,now);
+  for(let n=1;n<=3;n++){
+    const item=gates.get(n), online=isLive(n,item,now), button=el('pick'+n);
+    button.setAttribute('aria-pressed',String(id===n));
+    button.dataset.live=String(online);
+    button.dataset.loss=String(online && !!item.loss);
+    const q=statsFor(n,now);
+    const delayed=online && now-lastReply(n,item)>=1200;
+    button.dataset.quality=!port || usbStale(now)?'idle':!online?(item?'lost':'idle'):
+      delayed || item.path || q?.weak?'weak':'good';
+    const rx=q?'RX '+digits.format(q.rx)+' · '+q.rate+'/s':'';
+    if(el('rx'+n).textContent!==rx)el('rx'+n).textContent=rx;
+    const summary=!port?'รอ USB':usbStale(now)?'รอ Master ทาง USB':!online?(item?'ขาดการติดต่อ':'รอข้อมูล'):
+      item.loss?'ข้อมูลขาดช่วง':item.epoch!==epoch?'รอยืนยันโหมด':delayed?'รอคำตอบจากเกต':
+      running.has(n)?'กำลังจับเวลา':'ออนไลน์ · '+(item.beam?'ถูกบัง':'โล่ง')+(item.path?' · ทวนสัญญาณ':'');
+    if(el('state'+n).textContent!==summary)el('state'+n).textContent=summary;
+  }
+  const timing=epoch!==0;
+  el('install').setAttribute('aria-pressed',String(!timing));el('timing').setAttribute('aria-pressed',String(timing));
+  el('modeTitle').textContent=(timing?'โหมดจับเวลา':'โหมดติดตั้ง')+' · เกต '+id;
+  el('hint').textContent=!port?'เชื่อมต่อ USB กับ master':!live?'รอติดต่อเกต '+id:g.loss?'ข้อมูลขาดช่วง · เริ่มโหมดติดตั้งแล้วจับเวลาใหม่':g.epoch!==epoch?'รอเกตยืนยันโหมด':running.has(id)?'เกตกำลังจับเวลา':timing?'รอตัดลำแสงเพื่อเริ่ม':'ตรวจแนวลำแสง';
+  if(live && !g.loss && g.epoch===epoch && g.beam){
+    el('hint').textContent=timing?'รอให้ลำแสงโล่งก่อนผ่านอีกครั้ง':'ลำแสงถูกบัง · ตรวจแนวเซ็นเซอร์และตัวสะท้อน';
+  }
+  const pulse=pulses.get(id),hit=!!live && now<(flashes.get(id)||0);
+  el('beam').dataset.hit=String(hit || !!(live && g.beam));
+  el('beam').textContent=live?(g.beam?'ถูกบัง':hit?'เพิ่งผ่าน':'โล่ง'):'—';
+  el('pulse').hidden=!(live && !timing && pulse);
+  if(!el('pulse').hidden){
+    el('pulse').textContent='ตรวจจับตั้งแต่เปิดเกต '+digits.format(pulse.count)+' ครั้ง'+
+      (pulse.us?' · บังครั้งล่าสุด '+(pulse.us/1000).toFixed(3)+' ms':'');
+  }
+  let powerText='รอข้อมูลจากเกต';
+  if(live){
+    powerText=g.valid?(g.mv/1000).toFixed(2)+' V / '+g.ma+' mA / '+(g.pct<0?'รอตั้งค่าแบต':g.pct+'%'):g.pct===-2?'INA219 ถึงขีดจำกัดชันต์':'อ่านค่า INA219 ไม่ได้';
+  }
+  el('power').textContent=port?powerText:'—';
+  el('radio').textContent=radioStatus(id,g,now);
+  const q=statsFor(id,now);
+  el('network').hidden=!q;
+  const link=links.get(id);
+  el('stability').hidden=!link || now-link.at>=timeoutMs;
+  if(!el('stability').hidden){
+    el('stability').textContent='ช่วงเงียบนานสุด '+digits.format(link.maxGap)+' ms · ขาดการติดต่อ ≥ 3 วินาที '+digits.format(link.outages)+' ครั้ง ตั้งแต่เปิด Master';
+  }
+  if(q){
+    el('channel').textContent=q.channel===undefined?'':'CH '+q.channel+' · 250 kbps · ';
+    el('packets').textContent=digits.format(q.rx)+' / '+digits.format(q.total);
+    el('rate').textContent=String(q.rate);
+    el('window').textContent=q.samples?q.ok+'/'+q.samples+' · '+Math.round(100*q.ok/q.samples)+'%':'รอข้อมูล';
+    el('retry').textContent=q.total?q.retries+' ครั้ง · '+paName[q.pa]:'—';
+    el('gatePA').textContent=live && q.rx && q.gatePA!==undefined?'เกตส่งกลับ · '+paName[q.gatePA]:'';
+  }
+  if(port && usbStale(now)){
+    el('hint').textContent='ตรวจสาย USB และพอร์ตของ Master';
+  }
+  el('signal').textContent=el('picker').hidden?'เกต 1 → Master (1 ต่อ 1)':live?routeText(id,g.path):'—';
+  if(!pairMode() && active[0] && active[0]!==id)
+    el('hint').textContent='จับเวลาเฉพาะเกต '+active[0]+' · เลือกเกต '+active[0]+' เพื่อดูเวลา';
+  const run=running.get(id);
+  el('clock').textContent=format(run===undefined?(g?.result||0):performance.now()-run);
+  settingsStatus(now);
+  if(pairMode()){
+    el('modeTitle').textContent=(timing?'จับเวลา':'ติดตั้ง')+' · '+courseName(active[0],active[1]);
+    el('clock').textContent=format(pairSince===null?pairResult:now-pairSince);
+    if(port && !usbStale(now)){
+      el('hint').textContent=!ready(appliedMask)?'รอทั้งสองเกตยืนยันการตั้งค่า':
+        !timing?'กดจับเวลาแล้วรอการเทียบเวลา':
+        active.slice(0,2).some(n=>gates.get(n)?.loss)?'ข้อมูลขาดช่วง · กลับโหมดติดตั้งก่อนเริ่มใหม่':
+        !ready(syncedMask)?'กำลังเทียบเวลาสองเกต':
+        pairSince!==null?'กำลังจับเวลา · ผ่านเกต '+active[1]+' เพื่อจบ':
+        gates.get(active[0])?.beam?'รอให้เกตเริ่มโล่ง':'พร้อม · ผ่านเกต '+active[0]+' เพื่อเริ่ม';
+    }
+  }
+}
+function resetSignal(){
+  pinned=false;
+  settingsSeen=confirming=false;active=defaults.slice();appliedMask=syncedMask=pairResult=0;pairSince=null;
+  if(!dirty){draft=active.slice();populate();}
+  el('picker').hidden=false;linkDiagnostic='';linkAt=null;masterAt=null;gates.clear();quality.clear();links.clear();pulses.clear();flashes.clear();running.clear();epoch=0;status();
+}
+function line(text){
+  if(text.startsWith('[MASTER] TimingGateV3')){
+    resetSignal();el('notice').textContent='Master เริ่มเครื่องใหม่ · ตรวจโหมดก่อนจับเวลา';return;
+  }
+  if(text==='D,1'){
+    selected=1;
+    el('picker').hidden=true;
+    status();return;
+  }
+  if(text.startsWith('[LINK]')){
+    linkDiagnostic=text;
+    linkAt=masterAt=performance.now();
+    status();return;
+  }
+  const [type,...parts]=text.split(','), v=parts.map(Number);
+  if(v.some(x=>!Number.isFinite(x)))return;
+  if(type==='C'){receiveSettings(v);return;}
+  if(type==='X'){
+    confirming=false;
+    el('notice').textContent=['ยกเลิกรอบเพราะเกตหลุดหรือเริ่มใหม่','ตั้งค่าไม่สำเร็จ · ตรวจโหมดติดตั้ง','ข้ามเหตุการณ์เพราะยังเทียบเวลาไม่ได้','รอเกตทั้งสองยืนยันก่อนเริ่ม'][v[0]]||'ตรวจการตั้งค่า';
+    if(v[0]===0||v[0]===2)pairSince=null;
+    status();return;
+  }
+  if(type==='M' && v.length===1){
+    masterAt=performance.now();
+    if(epoch!==v[0]){
+      pairSince=null;pairResult=syncedMask=0;
+      flashes.clear();pulses.clear();
+      running.clear();
+      for(const gate of gates.values())gate.result=0;
+    }
+    if(v[0] && el('notice').textContent==='รอเกตทั้งสองยืนยันก่อนเริ่ม')el('notice').textContent='';
+    epoch=v[0];status();return;
+  }
+  const id=v[0];if(![1,2,3].includes(id))return;
+  if(type==='P' && v.length===4 && !epoch && v.every(n=>Number.isSafeInteger(n) && n>=0)){
+    const [,boot,count,us]=v,previous=pulses.get(id);
+    if(previous && previous.boot!==boot)el('notice').textContent='เกต '+id+' เริ่มเครื่องใหม่ · ตรวจแนวลำแสงก่อนจับเวลา';
+    if(previous && previous.boot===boot && count>previous.count)flashes.set(id,performance.now()+500);
+    pulses.set(id,{boot,count,us});
+  }else if(type==='L' && v.length===4 && parts.every(p=>/^\d+$/.test(p)) && v.every(Number.isSafeInteger)){
+    const [,age,maxGap,outages]=v;
+    if(age>maxGap)return;
+    masterAt=performance.now();
+    links.set(id,{age,maxGap,outages,at:masterAt});
+  }else if(type==='Q' && v.length>=8 && v.length<=10){
+    const [,rx,total,ok,samples,rate,retries,pa,channel,gatePA]=v;
+    if(!parts.every(p=>/^\d+$/.test(p)) || !v.every(Number.isSafeInteger) ||
+       rx>total || samples>20 || ok>samples || retries>15 || pa>3 || channel>125 || gatePA>3)return;
+    masterAt=performance.now();
+    // A single retry is not an outage. Show raw results alongside the
+    // indicator, with different thresholds for degradation and recovery.
+    const weak=samples>0 && ok*100<samples*(quality.get(id)?.weak?95:85);
+    quality.set(id,{rx,total,ok,samples,rate,retries,pa,channel,gatePA,weak,at:masterAt});
+  }else if(type==='B' && v.length===1){
+    el('notice').textContent='เกต '+id+' เริ่มเครื่องใหม่ระหว่างจับเวลา · ยกเลิกรอบที่ยังไม่จบ';
+    pulses.delete(id);flashes.delete(id);
+    // The gate rebooted during a run. Its new timestamps have a new time origin.
+    running.delete(id);
+  }else if(type==='G'&&v.length===9){
+    masterAt=performance.now();
+    const [,beam,valid,mv,ma,pct,path,loss,gateEpoch]=v;
+    gates.set(id,{beam,valid,mv,ma,pct,path,loss,epoch:gateEpoch,at:masterAt,result:gates.get(id)?.result});
+    if(loss)running.delete(id);
+  }else if(type==='E' && v.length===5 && v[1]===epoch){
+    flashes.set(id,performance.now()+500);
+    if(v[3]%2)running.set(id,performance.now());else running.delete(id);
+  }else if(type==='R' && (v.length===5 || (v.length===6 && [1,2,3].includes(v[5])))){
+    const [,session,boot,seq,us,origin]=v, uid=[id,session,boot,seq].join('/');
+    if(origin && session===epoch){pairSince=null;pairResult=us/1000;}
+    if(records.some(r=>r.uid===uid))return;
+    if(session===epoch && gates.has(id))gates.get(id).result=us/1000;
+    records.push({uid,gate:id,origin,at:Date.now(),ms:us/1000});
+    try{localStorage.setItem(key,JSON.stringify(records));}catch{el('notice').textContent='พื้นที่เก็บบันทึกไม่พอ';}
+    drawRecords();
+  }
+  status();
+}
+async function showKnownMaster(){
+  const btn=el('resume');
+  btn.hidden=true;
+  if(!navigator.serial?.getPorts)return;
+  try{
+    const known=(await navigator.serial.getPorts()).filter(device=>{
+      const info=device.getInfo();
+      return info.usbVendorId===0x1a86 && info.usbProductId===0x55d3;
+    });
+    if(known.length===1 && !port && !el('usb').disabled){
+      btn.onclick=()=>connect(known[0]);
+      btn.hidden=false;
+    }
+  }catch{}
+}
+async function connect(known=null){
+  el('resume').hidden=true;
+  const btn=el('usb');btn.disabled=true;
+  if(reader){try{await reader.cancel();}catch{}return;}
+  let device=null,opened=false;
+  try{
+    device=known || await navigator.serial.requestPort();await device.open({baudRate:115200});opened=true;
+    port=device;reader=device.readable.getReader();el('notice').textContent='';btn.textContent='ตัดการเชื่อมต่อ';btn.disabled=false;status();await command('?');
+    const decoder=new TextDecoder();let buffer='';
+    while(true){
+      const {value,done}=await reader.read();if(done)break;
+      buffer+=decoder.decode(value,{stream:true});const lines=buffer.split('\n');buffer=lines.pop();
+      for(const entry of lines)line(entry.trim());
+      if(buffer.length>4096)buffer='';
+    }
+  }catch(e){if(e.name!=='NotFoundError')el('notice').textContent='อ่านพอร์ตไม่ได้ ตรวจสาย USB และปิด Serial Monitor ที่ใช้พอร์ตเดียวกัน · '+e.message;}
+  finally{
+    btn.disabled=true;if(reader)reader.releaseLock();reader=null;port=null;resetSignal();
+    if(opened)try{await device.close();}catch{}
+    btn.textContent='เชื่อมต่อ USB';btn.disabled=false;
+    showKnownMaster();
+  }
+}
+el('usb').onclick=()=>connect();
+showKnownMaster();
+if(!navigator.serial){el('usb').disabled=true;el('notice').textContent='เปิดไฟล์นี้ใน Chrome หรือ Edge บนคอมพิวเตอร์เพื่อใช้ Web Serial';}
+for(let n=1;n<=3;n++)el('pick'+n).onclick=()=>{selected=n;pinned=true;status();};
+setInterval(status,100);drawRecords();status();
+</script></html>

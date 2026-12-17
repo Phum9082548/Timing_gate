@@ -1,0 +1,39 @@
+# This working directory also contains non-software project files.
+# Publish only the Phase 3 source, browser UI, tests and documentation.
+/*
+!/.gitignore
+!/README.md
+!/phase3/
+/phase3/*
+!/phase3/README.md
+!/phase3/build.ps1
+!/phase3/TimingGate.html
+!/phase3/Settings.html
+!/phase3/TimingGateMaster/
+!/phase3/TimingGateV3/
+!/phase3/tests/
+/phase3/*/*
+!/phase3/TimingGateMaster/*.ino
+!/phase3/TimingGateMaster/*.h
+!/phase3/TimingGateMaster/*.cpp
+!/phase3/TimingGateV3/*.ino
+!/phase3/TimingGateV3/*.h
+!/phase3/TimingGateV3/*.cpp
+!/phase3/tests/*.h
+!/phase3/tests/*.js
+!/phase3/tests/*.py
+
+# Keep generated output, board captures and fabrication files local.
+output/
+build/
+__pycache__/
+*.bin
+*.elf
+*.log
+*.stl
+*.3mf
+*.gcode
+*.step
+*.stp
+*.scad
+.env*
