@@ -22,6 +22,15 @@
 !/phase3/tests/*.h
 !/phase3/tests/*.js
 !/phase3/tests/*.py
+!/web/
+!/web/**
+/web/node_modules/
+/web/.next/
+/web/out/
+/web/.vercel/
+/web/next-env.d.ts
+/web/*.tsbuildinfo
+/web/.env*
 
 # Keep generated output, board captures and fabrication files local.
 output/
@@ -37,3 +46,4 @@ __pycache__/
 *.stp
 *.scad
 .env*
+!/web/.env.example

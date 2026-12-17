@@ -1,0 +1,764 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { getSupabase } from "@/lib/supabase";
+import {
+  HardwareSimulator,
+  Phase3ProtocolState,
+  createInitialHardwareSnapshot,
+  isGateLive,
+  type HardwareSnapshot,
+  type NavigatorWithSerial,
+  type ParsedRunEvent,
+  type SerialPortLike,
+} from "@/lib/serial";
+import { enqueueOutbox, loadOutbox, removeOutboxByHwUid } from "@/lib/outbox";
+import { buildCsvDownload, formatPace, formatStopwatchMs } from "@/lib/format";
+import type { QueueEntry, RunRecord, Runner, Session } from "@/lib/types";
+import { SessionGate } from "@/components/admin/SessionGate";
+import { AdminSidebar, type AdminView } from "@/components/admin/AdminSidebar";
+import { LiveControlView } from "@/components/admin/LiveControlView";
+import { HistoryView } from "@/components/admin/HistoryView";
+import { LeaderboardTab } from "@/components/admin/LeaderboardTab";
+import { HardwareSettingsTab } from "@/components/admin/HardwareSettingsTab";
+import { AddRunnerModal } from "@/components/admin/AddRunnerModal";
+import { QrCodeBox } from "@/components/QrCodeBox";
+import { usePublicOrigin } from "@/lib/publicOrigin";
+import { RefreshCw } from "lucide-react";
+
+const VIEW_TITLES: Record<AdminView, string> = {
+  control: "ควบคุมสนาม",
+  history: "ประวัติทุกรอบ",
+  leaderboard: "อันดับรวม",
+  settings: "ตั้งค่าฮาร์ดแวร์",
+};
+
+export default function AdminPage() {
+  const [session, setSession] = useState<Session | null>(null);
+  const [pin, setPin] = useState<string>("");
+  const [activeView, setActiveView] = useState<AdminView>("control");
+  const [dark, setDark] = useState(false);
+
+  useEffect(() => {
+    try {
+      if (window.localStorage.getItem("tg.admin.dark") === "1") {
+        setDark(true);
+      }
+    } catch {}
+  }, []);
+
+  const [runners, setRunners] = useState<Runner[]>([]);
+  const [queue, setQueue] = useState<QueueEntry[]>([]);
+  const [runs, setRuns] = useState<RunRecord[]>([]);
+  const [tokenMap, setTokenMap] = useState<Record<string, string>>({});
+  const [outboxCount, setOutboxCount] = useState(0);
+
+  const [selectedGate, setSelectedGate] = useState(1);
+  const [addRunnerOpen, setAddRunnerOpen] = useState(false);
+  const [sessionQrOpen, setSessionQrOpen] = useState(false);
+  const publicOrigin = usePublicOrigin();
+
+  const protocolRef = useRef<Phase3ProtocolState>(new Phase3ProtocolState());
+  const simulatorRef = useRef<HardwareSimulator | null>(null);
+  const portRef = useRef<SerialPortLike | null>(null);
+  const readerRef = useRef<ReadableStreamDefaultReader<Uint8Array> | null>(null);
+  const knownPortRef = useRef<SerialPortLike | null>(null);
+
+  const [hw, setHw] = useState<HardwareSnapshot>(() => createInitialHardwareSnapshot());
+  const [nowPerf, setNowPerf] = useState<number>(0);
+  const [hasKnownCh343, setHasKnownCh343] = useState(false);
+  const [serialSupported, setSerialSupported] = useState(false);
+
+  const refreshData = useCallback(async (sessionId: string) => {
+    const sb = getSupabase();
+    const [rRes, qRes, runsRes] = await Promise.all([
+      sb.from("tg_runners").select("*").eq("session_id", sessionId).order("created_at", { ascending: true }),
+      sb.from("tg_queue_entries").select("*").eq("session_id", sessionId).order("position", { ascending: true }),
+      sb
+        .from("tg_runs")
+        .select("*")
+        .eq("session_id", sessionId)
+        .order("recorded_at", { ascending: false })
+        .limit(250),
+    ]);
+    if (rRes.data) setRunners(rRes.data as Runner[]);
+    if (qRes.data) setQueue(qRes.data as QueueEntry[]);
+    if (runsRes.data) setRuns(runsRes.data as RunRecord[]);
+  }, []);
+
+  const flushOutbox = useCallback(async () => {
+    if (!session || !pin) return;
+    const pending = loadOutbox().filter((item) => item.session_id === session.id);
+    setOutboxCount(pending.length);
+    if (!pending.length) return;
+    const sb = getSupabase();
+    for (const item of pending) {
+      try {
+        const { error } = await sb.rpc("tg_admin_record_run", {
+          p_session_id: item.session_id,
+          p_pin: pin,
+          p_hw_uid: item.hw_uid,
+          p_origin_gate: item.origin_gate,
+          p_finish_gate: item.finish_gate,
+          p_duration_us: item.duration_us,
+          p_recorded_at: item.recorded_at,
+        });
+        if (!error) removeOutboxByHwUid(item.hw_uid);
+      } catch {
+        break;
+      }
+    }
+    setOutboxCount(loadOutbox().filter((item) => item.session_id === session.id).length);
+    await refreshData(session.id);
+  }, [session, pin, refreshData]);
+
+  const handleIncomingRun = useCallback(
+    async (ev: ParsedRunEvent) => {
+      if (!session || !pin) return;
+      const recordedAt = new Date().toISOString();
+      try {
+        const { error } = await getSupabase().rpc("tg_admin_record_run", {
+          p_session_id: session.id,
+          p_pin: pin,
+          p_hw_uid: ev.hw_uid,
+          p_origin_gate: ev.origin_gate,
+          p_finish_gate: ev.finish_gate,
+          p_duration_us: ev.duration_us,
+          p_recorded_at: recordedAt,
+        });
+        if (error) throw error;
+        await refreshData(session.id);
+      } catch {
+        const next = enqueueOutbox({
+          hw_uid: ev.hw_uid,
+          session_id: session.id,
+          origin_gate: ev.origin_gate,
+          finish_gate: ev.finish_gate,
+          duration_us: ev.duration_us,
+          recorded_at: recordedAt,
+        });
+        setOutboxCount(next.filter((x) => x.session_id === session.id).length);
+      }
+    },
+    [session, pin, refreshData]
+  );
+
+  useEffect(() => {
+    protocolRef.current.setCallbacks({
+      onRun: (ev) => void handleIncomingRun(ev),
+    });
+  }, [handleIncomingRun]);
+
+  useEffect(() => {
+    const nav = navigator as unknown as NavigatorWithSerial;
+    setSerialSupported(Boolean(nav.serial));
+    if (nav.serial?.getPorts) {
+      nav.serial
+        .getPorts()
+        .then((ports) => {
+          const ch343 = ports.filter((d) => {
+            const info = d.getInfo();
+            return info.usbVendorId === 0x1a86 && info.usbProductId === 0x55d3;
+          });
+          if (ch343.length === 1) {
+            knownPortRef.current = ch343[0];
+            setHasKnownCh343(true);
+          }
+        })
+        .catch(() => {});
+    }
+    return () => simulatorRef.current?.stop();
+  }, []);
+
+  useEffect(() => {
+    if (!hw.connected) return;
+    const timer = setInterval(() => {
+      const now = performance.now();
+      setNowPerf(now);
+      if (protocolRef.current.refreshStale(now)) {
+        setHw({ ...protocolRef.current.snapshot });
+      }
+    }, 100);
+    return () => clearInterval(timer);
+  }, [hw.connected]);
+
+  useEffect(() => {
+    if (!session) return;
+    const sessionId = session.id;
+    void refreshData(sessionId);
+    setOutboxCount(loadOutbox().filter((x) => x.session_id === sessionId).length);
+
+    const sb = getSupabase();
+    const channel = sb
+      .channel(`admin-session-${sessionId}`)
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "tg_sessions", filter: `id=eq.${sessionId}` },
+        (payload) => {
+          if (payload.new) setSession(payload.new as Session);
+        }
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "tg_runners", filter: `session_id=eq.${sessionId}` },
+        () => void refreshData(sessionId)
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "tg_queue_entries", filter: `session_id=eq.${sessionId}` },
+        () => void refreshData(sessionId)
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "tg_runs", filter: `session_id=eq.${sessionId}` },
+        () => void refreshData(sessionId)
+      )
+      .subscribe();
+
+    const onOnline = () => void flushOutbox();
+    window.addEventListener("online", onOnline);
+    return () => {
+      window.removeEventListener("online", onOnline);
+      sb.removeChannel(channel);
+    };
+  }, [session?.id, refreshData, flushOutbox]);
+
+  useEffect(() => {
+    if (!session || !pin) return;
+    const timer = setInterval(() => {
+      const snap = protocolRef.current.snapshot;
+      if (!snap.connected) return;
+      const now = performance.now();
+      const gateRows = [1, 2, 3].map((id) => {
+        const g = snap.gates[id];
+        const q = snap.quality[id];
+        return {
+          gate_id: id,
+          online: isGateLive(snap, id, now),
+          beam_blocked: Boolean(g?.beam),
+          power_valid: Boolean(g?.valid),
+          voltage_mv: g?.mv ?? 0,
+          current_ma: g?.ma ?? 0,
+          battery_pct: g?.pct ?? -1,
+          route_path: g?.path ?? 0,
+          link_ok_20: q?.ok ?? 0,
+          link_samples_20: q?.samples ?? 0,
+          pa_level: q?.pa ?? 0,
+          gate_pa_level: q?.gatePA ?? 0,
+          synced: Boolean(snap.settings.syncedMask & (1 << id)),
+          applied: Boolean(snap.settings.appliedMask & (1 << id)),
+        };
+      });
+
+      const pairRunningSinceIso =
+        snap.settings.pairSinceMs !== null
+          ? new Date(Date.now() - Math.max(0, now - snap.settings.pairSinceMs)).toISOString()
+          : null;
+
+      void getSupabase().rpc("tg_admin_upsert_telemetry", {
+        p_session_id: session.id,
+        p_pin: pin,
+        p_gates: gateRows,
+        p_live_state: {
+          master_online: snap.connected && !snap.usbStale,
+          timing_mode: snap.epoch !== 0,
+          epoch: snap.epoch,
+          applied_mask: snap.settings.appliedMask,
+          synced_mask: snap.settings.syncedMask,
+          pair_running_since_iso: pairRunningSinceIso,
+          pair_last_ms: snap.settings.pairResultMs || null,
+          course_start_gate: snap.settings.active[0],
+          course_finish_gate: snap.settings.active[1],
+          last_event_at: new Date().toISOString(),
+        },
+      });
+    }, 1200);
+    return () => clearInterval(timer);
+  }, [session, pin]);
+
+  async function sendCommand(cmd: string) {
+    if (protocolRef.current.snapshot.simulated && simulatorRef.current) {
+      simulatorRef.current.sendCommand(cmd);
+      return;
+    }
+    const port = portRef.current;
+    if (!port?.writable || port.writable.locked) return;
+    const writer = port.writable.getWriter();
+    try {
+      await writer.write(new TextEncoder().encode(cmd));
+    } finally {
+      writer.releaseLock();
+    }
+  }
+
+  async function connectUsb(useKnown = false) {
+    const nav = navigator as unknown as NavigatorWithSerial;
+    if (!nav.serial) return;
+    simulatorRef.current?.stop();
+    simulatorRef.current = null;
+
+    let device: SerialPortLike | null = null;
+    let opened = false;
+    try {
+      device = useKnown && knownPortRef.current ? knownPortRef.current : await nav.serial.requestPort();
+      await device.open({ baudRate: 115200 });
+      opened = true;
+      portRef.current = device;
+      const reader = device.readable?.getReader();
+      if (!reader) throw new Error("Readable stream unavailable");
+      readerRef.current = reader;
+      protocolRef.current.reset(true, false);
+      setHw({ ...protocolRef.current.snapshot });
+      await sendCommand("?");
+
+      const decoder = new TextDecoder();
+      let buffer = "";
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split("\n");
+        buffer = lines.pop() ?? "";
+        let changed = false;
+        const now = performance.now();
+        for (const entry of lines) {
+          if (protocolRef.current.feedLine(entry, now)) changed = true;
+        }
+        if (changed) setHw({ ...protocolRef.current.snapshot });
+        if (buffer.length > 4096) buffer = "";
+      }
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : "เชื่อมต่อ USB ไม่สำเร็จ";
+      if (!String(msg).includes("No port selected")) {
+        protocolRef.current.snapshot.notice = `อ่านพอร์ตไม่ได้: ${msg}`;
+        setHw({ ...protocolRef.current.snapshot });
+      }
+    } finally {
+      if (readerRef.current) {
+        try {
+          readerRef.current.releaseLock();
+        } catch {}
+        readerRef.current = null;
+      }
+      portRef.current = null;
+      if (opened && device) {
+        try {
+          await device.close();
+        } catch {}
+      }
+      protocolRef.current.reset(false, false);
+      setHw({ ...protocolRef.current.snapshot });
+    }
+  }
+
+  async function disconnectUsb() {
+    if (readerRef.current) {
+      try {
+        await readerRef.current.cancel();
+      } catch {}
+    }
+  }
+
+  function toggleSimulator() {
+    if (protocolRef.current.snapshot.simulated) {
+      simulatorRef.current?.stop();
+      simulatorRef.current = null;
+      protocolRef.current.reset(false, false);
+      setHw({ ...protocolRef.current.snapshot });
+      return;
+    }
+    protocolRef.current.reset(true, true);
+    const sim = new HardwareSimulator((line) => {
+      if (protocolRef.current.feedLine(line, performance.now())) {
+        setHw({ ...protocolRef.current.snapshot });
+      }
+    });
+    simulatorRef.current = sim;
+    sim.start();
+    if (session && session.gate_mode === "cross_gate") {
+      sim.sendCommand(`!${session.start_gate},${session.finish_gate},8,8,8\n`);
+    }
+    setHw({ ...protocolRef.current.snapshot });
+  }
+
+  async function loadTokens() {
+    if (!session || !pin) return;
+    const { data } = await getSupabase().rpc("tg_admin_list_runner_tokens", {
+      p_session_id: session.id,
+      p_pin: pin,
+    });
+    if (Array.isArray(data)) {
+      const next: Record<string, string> = {};
+      for (const row of data as Array<{ runner_id: string; share_token: string }>) {
+        next[row.runner_id] = row.share_token;
+      }
+      setTokenMap(next);
+    }
+  }
+
+  async function updateSession(patch: Partial<Session>) {
+    if (!session || !pin) return;
+    const { data } = await getSupabase().rpc("tg_admin_update_session", {
+      p_session_id: session.id,
+      p_pin: pin,
+      p_title: patch.title ?? session.title,
+      p_distance_m: patch.distance_m ?? session.distance_m,
+      p_mode: patch.mode ?? session.mode,
+      p_gate_mode: patch.gate_mode ?? session.gate_mode,
+      p_start_gate: patch.start_gate ?? session.start_gate,
+      p_finish_gate: patch.finish_gate ?? session.finish_gate,
+      p_allow_self_queue: patch.allow_self_queue ?? session.allow_self_queue,
+      p_auto_advance: patch.auto_advance ?? session.auto_advance,
+      p_status: patch.status ?? session.status,
+    });
+    if (data) setSession(data as Session);
+  }
+
+  function exportCsvNow() {
+    if (!session) return;
+    const runnerMap = new Map<string, Runner>();
+    for (const r of runners) runnerMap.set(r.id, r);
+    const best = new Map<string, { run: RunRecord; count: number }>();
+    for (const run of runs) {
+      if (run.status !== "valid" || !run.runner_id || run.duration_us <= 0) continue;
+      if (Number(run.distance_m) !== Number(session.distance_m)) continue;
+      const cur = best.get(run.runner_id);
+      if (!cur) best.set(run.runner_id, { run, count: 1 });
+      else {
+        cur.count += 1;
+        if (run.duration_us < cur.run.duration_us) cur.run = run;
+      }
+    }
+    const sorted = Array.from(best.entries()).sort(
+      (a, b) => a[1].run.duration_us - b[1].run.duration_us
+    );
+    const csv = buildCsvDownload(
+      ["อันดับ", "Bib", "ชื่อนักวิ่ง", "เพศ", "รุ่นอายุ", "ระยะ(m)", "เวลาที่ดีที่สุด", "Pace", "จำนวนรอบ"],
+      sorted.map(([rid, info], idx) => {
+        const r = runnerMap.get(rid);
+        return [
+          idx + 1,
+          r?.bib_no ?? "",
+          r?.display_name ?? "",
+          r?.gender ?? "",
+          r?.age_group ?? "",
+          info.run.distance_m,
+          formatStopwatchMs(Number(info.run.duration_ms)),
+          formatPace(info.run.pace_sec_per_km),
+          info.count,
+        ];
+      })
+    );
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `timing-gate-${session.code}-${session.distance_m}m.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  const unassignedCount = useMemo(
+    () => runs.filter((r) => !r.runner_id && r.status === "valid").length,
+    [runs]
+  );
+
+  if (!session) {
+    return (
+      <SessionGate
+        onUnlocked={(unlocked, adminPin) => {
+          setSession(unlocked);
+          setPin(adminPin);
+        }}
+      />
+    );
+  }
+
+  const joinUrl = `${publicOrigin.origin}/join/${session.code}`;
+
+  return (
+    <div
+      className={`min-h-screen lg:flex ${
+        dark ? "bg-black text-white" : "bg-[#f5f5f7] text-[#1d1d1f]"
+      }`}
+    >
+      <AdminSidebar
+        session={session}
+        activeView={activeView}
+        onChangeView={setActiveView}
+        hw={hw}
+        nowPerf={nowPerf}
+        selectedGate={selectedGate}
+        onSelectGate={setSelectedGate}
+        unassignedCount={unassignedCount}
+        hasKnownCh343={hasKnownCh343}
+        serialSupported={serialSupported}
+        dark={dark}
+        onConnectUsb={(k) => void connectUsb(Boolean(k))}
+        onDisconnectUsb={() => void disconnectUsb()}
+        onToggleSim={toggleSimulator}
+        onSendCommand={(c) => void sendCommand(c)}
+        onOpenAddRunner={() => setAddRunnerOpen(true)}
+        onOpenSessionQr={() => setSessionQrOpen(true)}
+        onSwitchSession={() => {
+          sessionStorage.removeItem("tg.admin.sessionId");
+          sessionStorage.removeItem("tg.admin.pin");
+          setSession(null);
+          setPin("");
+        }}
+      />
+
+      <div className="flex-1">
+        {/* Top Toolbar matching admin_control.png */}
+        <header
+          className={`flex flex-wrap items-center justify-between gap-3 border-b px-6 py-3.5 ${
+            dark ? "border-white/10 bg-[#121214]" : "border-[#e5e5ea] bg-[#fbfbfd]"
+          }`}
+        >
+          <h1 className="text-lg font-bold tracking-tight">{VIEW_TITLES[activeView]}</h1>
+
+          {/* Segmented Distance Pill: 100 ม. | 200 ม. | 400 ม. */}
+          <div
+            className={`inline-flex rounded-xl p-1 ${
+              dark ? "bg-[#2c2c2e]" : "bg-[#e5e5ea]/80"
+            }`}
+          >
+            {[100, 200, 400].map((d) => {
+              const active = Number(session.distance_m) === d;
+              return (
+                <button
+                  key={d}
+                  type="button"
+                  onClick={() => void updateSession({ distance_m: d })}
+                  className={`rounded-lg px-3.5 py-1 text-xs font-semibold transition ${
+                    active
+                      ? dark
+                        ? "bg-[#48484a] text-white shadow-2xs"
+                        : "bg-white text-[#1d1d1f] shadow-2xs"
+                      : dark
+                      ? "text-neutral-400"
+                      : "text-[#6e6e73]"
+                  }`}
+                >
+                  {d} ม.
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex items-center gap-2">
+            {outboxCount > 0 && (
+              <button
+                type="button"
+                onClick={() => void flushOutbox()}
+                className="inline-flex items-center gap-1 rounded-full bg-amber-500 px-3 py-1.5 text-xs font-semibold text-white"
+              >
+                <RefreshCw className="h-3 w-3" /> ซิงค์ค้าง {outboxCount}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() =>
+                setDark((d) => {
+                  const next = !d;
+                  try {
+                    window.localStorage.setItem("tg.admin.dark", next ? "1" : "0");
+                  } catch {}
+                  return next;
+                })
+              }
+              className={`rounded-full px-3.5 py-1.5 text-xs font-medium transition ${
+                dark
+                  ? "bg-white/10 text-white hover:bg-white/15"
+                  : "bg-[#e5e5ea]/80 text-[#1d1d1f] hover:bg-[#e5e5ea]"
+              }`}
+            >
+              {dark ? "โหมดสว่าง" : "โหมดมืด"}
+            </button>
+            <button
+              type="button"
+              onClick={exportCsvNow}
+              className="rounded-full bg-[#007aff] px-4 py-1.5 text-xs font-semibold text-white hover:bg-[#0062cc]"
+            >
+              ส่งออก CSV
+            </button>
+          </div>
+        </header>
+
+        <main className="mx-auto max-w-5xl p-6">
+          {activeView === "control" && (
+            <LiveControlView
+              session={session}
+              hw={hw}
+              nowPerf={nowPerf}
+              simulator={simulatorRef.current}
+              runners={runners}
+              queue={queue}
+              runs={runs}
+              tokenMap={tokenMap}
+              dark={dark}
+              onSendCommand={(c) => void sendCommand(c)}
+              onUpdateSession={updateSession}
+              onLoadTokens={loadTokens}
+              onQueueAction={async (action, entryId) => {
+                await getSupabase().rpc("tg_admin_queue_action", {
+                  p_session_id: session.id,
+                  p_pin: pin,
+                  p_action: action,
+                  p_entry_id: entryId ?? null,
+                });
+                await refreshData(session.id);
+              }}
+              onEnqueueRunner={async (runnerId, slot = "waiting") => {
+                await getSupabase().rpc("tg_admin_enqueue_runner", {
+                  p_session_id: session.id,
+                  p_pin: pin,
+                  p_runner_id: runnerId,
+                  p_slot: slot,
+                });
+                await refreshData(session.id);
+              }}
+              onVoidRun={async (runId, makeVoid, restoreRunner = false) => {
+                await getSupabase().rpc("tg_admin_void_run", {
+                  p_session_id: session.id,
+                  p_pin: pin,
+                  p_run_id: runId,
+                  p_void: makeVoid,
+                  p_restore_runner: restoreRunner,
+                });
+                await refreshData(session.id);
+              }}
+              onAssignRun={async (runId, runnerId) => {
+                await getSupabase().rpc("tg_admin_assign_run", {
+                  p_session_id: session.id,
+                  p_pin: pin,
+                  p_run_id: runId,
+                  p_runner_id: runnerId,
+                });
+                await refreshData(session.id);
+              }}
+            />
+          )}
+
+          {activeView === "history" && (
+            <HistoryView
+              runners={runners}
+              runs={runs}
+              dark={dark}
+              onVoidRun={async (runId, makeVoid) => {
+                await getSupabase().rpc("tg_admin_void_run", {
+                  p_session_id: session.id,
+                  p_pin: pin,
+                  p_run_id: runId,
+                  p_void: makeVoid,
+                  p_restore_runner: false,
+                });
+                await refreshData(session.id);
+              }}
+              onAssignRun={async (runId, runnerId) => {
+                await getSupabase().rpc("tg_admin_assign_run", {
+                  p_session_id: session.id,
+                  p_pin: pin,
+                  p_run_id: runId,
+                  p_runner_id: runnerId,
+                });
+                await refreshData(session.id);
+              }}
+            />
+          )}
+
+          {activeView === "leaderboard" && (
+            <LeaderboardTab session={session} runners={runners} runs={runs} dark={dark} />
+          )}
+
+          {activeView === "settings" && (
+            <HardwareSettingsTab
+              session={session}
+              hw={hw}
+              nowPerf={nowPerf}
+              dark={dark}
+              onSendCommand={(c) => void sendCommand(c)}
+              onUpdateSession={updateSession}
+            />
+          )}
+        </main>
+      </div>
+
+      {/* Add Runner / CSV Modal */}
+      <AddRunnerModal
+        open={addRunnerOpen}
+        dark={dark}
+        onClose={() => setAddRunnerOpen(false)}
+        onAddRunnersBatch={async (list, enqueue) => {
+          const { data } = await getSupabase().rpc("tg_admin_add_runners", {
+            p_session_id: session.id,
+            p_pin: pin,
+            p_runners: list,
+            p_enqueue: enqueue,
+          });
+          if (Array.isArray(data)) {
+            setTokenMap((prev) => {
+              const next = { ...prev };
+              for (const item of data as Array<{ id: string; share_token: string }>) {
+                next[item.id] = item.share_token;
+              }
+              return next;
+            });
+          }
+          await refreshData(session.id);
+        }}
+      />
+
+      {/* Session Check-in QR Modal */}
+      {sessionQrOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs">
+          <div
+            className={`w-full max-w-sm rounded-3xl border p-6 text-center shadow-2xl ${
+              dark
+                ? "border-white/10 bg-[#1c1c1e] text-white"
+                : "border-[#e5e5ea] bg-white text-[#1d1d1f]"
+            }`}
+          >
+            <h3 className="text-lg font-bold">QR เช็กอินหน้าสนาม ({session.code})</h3>
+            <p className={`mt-1 text-xs ${dark ? "text-[#8e8e93]" : "text-[#86868b]"}`}>
+              ให้นักวิ่งสแกนเพื่อกรอกชื่อเข้าคิวเอง หรือ Claim ชื่อจาก CSV
+            </p>
+            {publicOrigin.isLan && (
+              <p className="mt-1.5 text-[11px] font-medium text-[#007aff]">
+                {publicOrigin.lanIp
+                  ? `ใช้ IP เครื่อง (${publicOrigin.lanIp}) · มือถือต้องต่อ Wi-Fi เดียวกัน`
+                  : "กำลังค้นหา LAN IP สำหรับมือถือ..."}
+              </p>
+            )}
+            <div className="mt-4 flex flex-col items-center gap-3">
+              <QrCodeBox value={joinUrl} size={210} />
+              <code
+                className={`rounded-lg px-3 py-1 text-xs ${
+                  dark ? "bg-[#2c2c2e] text-neutral-200" : "bg-[#f2f2f7] text-[#1d1d1f]"
+                }`}
+              >
+                {joinUrl}
+              </code>
+              <button
+                type="button"
+                onClick={() => navigator.clipboard?.writeText(joinUrl)}
+                className="rounded-full bg-[#007aff] px-4 py-1.5 text-xs font-semibold text-white"
+              >
+                คัดลอกลิงก์เช็กอิน
+              </button>
+            </div>
+            <button
+              type="button"
+              onClick={() => setSessionQrOpen(false)}
+              className={`mt-4 w-full rounded-full py-2 text-sm font-semibold ${
+                dark ? "bg-[#2c2c2e] text-white" : "bg-[#f2f2f7] text-[#1d1d1f]"
+              }`}
+            >
+              ปิด
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
