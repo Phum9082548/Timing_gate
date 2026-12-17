@@ -24,7 +24,13 @@ import { HardwareSettingsTab } from "@/components/admin/HardwareSettingsTab";
 import { AddRunnerModal } from "@/components/admin/AddRunnerModal";
 import { QrCodeBox } from "@/components/QrCodeBox";
 import { usePublicOrigin } from "@/lib/publicOrigin";
-import { RefreshCw } from "lucide-react";
+import { RefreshCw, Terminal } from "lucide-react";
+import {
+  HardwareLogPanel,
+  type HardwareLogEntry,
+  type HardwareLogLevel,
+  type HardwareLogSource,
+} from "@/components/admin/HardwareLogPanel";
 
 const VIEW_TITLES: Record<AdminView, string> = {
   control: "ควบคุมสนาม",
@@ -69,22 +75,112 @@ export default function AdminPage() {
   const [hasKnownCh343, setHasKnownCh343] = useState(false);
   const [serialSupported, setSerialSupported] = useState(false);
 
-  const refreshData = useCallback(async (sessionId: string) => {
-    const sb = getSupabase();
-    const [rRes, qRes, runsRes] = await Promise.all([
-      sb.from("tg_runners").select("*").eq("session_id", sessionId).order("created_at", { ascending: true }),
-      sb.from("tg_queue_entries").select("*").eq("session_id", sessionId).order("position", { ascending: true }),
-      sb
-        .from("tg_runs")
-        .select("*")
-        .eq("session_id", sessionId)
-        .order("recorded_at", { ascending: false })
-        .limit(250),
-    ]);
-    if (rRes.data) setRunners(rRes.data as Runner[]);
-    if (qRes.data) setQueue(qRes.data as QueueEntry[]);
-    if (runsRes.data) setRuns(runsRes.data as RunRecord[]);
+  const [logOpen, setLogOpen] = useState(false);
+  const [logs, setLogs] = useState<HardwareLogEntry[]>([]);
+  const [includeHeartbeat, setIncludeHeartbeat] = useState(false);
+  const includeHeartbeatRef = useRef(false);
+  const logIdRef = useRef(1);
+  const [usbInfo, setUsbInfo] = useState("—");
+  const lastTelemetryErrRef = useRef<string>("");
+
+  const toggleIncludeHeartbeat = useCallback((next: boolean) => {
+    includeHeartbeatRef.current = next;
+    setIncludeHeartbeat(next);
   }, []);
+
+  const pushLog = useCallback(
+    (level: HardwareLogLevel, source: HardwareLogSource, message: string) => {
+      const now = new Date();
+      const ts = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(
+        2,
+        "0"
+      )}:${String(now.getSeconds()).padStart(2, "0")}.${String(now.getMilliseconds()).padStart(
+        3,
+        "0"
+      )}`;
+      const entry: HardwareLogEntry = {
+        id: logIdRef.current++,
+        ts,
+        level,
+        source,
+        message,
+      };
+      setLogs((prev) => [entry, ...prev].slice(0, 400));
+      if (level === "error") {
+        console.error("[TimingGate]", source, message);
+      } else if (level === "warn") {
+        console.warn("[TimingGate]", source, message);
+      }
+    },
+    []
+  );
+
+  const logIncomingLine = useCallback(
+    (raw: string, parsed: boolean, isSim: boolean) => {
+      const text = raw.trim();
+      if (!text) return;
+      const src: HardwareLogSource = isSim ? "sim" : "serial";
+      if (!parsed) {
+        pushLog("warn", src, `[UNPARSED] ${text}`);
+        return;
+      }
+      if (
+        text.startsWith("M,") ||
+        text.startsWith("C,") ||
+        text.startsWith("G,") ||
+        text.startsWith("Q,") ||
+        text.startsWith("L,")
+      ) {
+        if (includeHeartbeatRef.current) {
+          pushLog("rx", src, text);
+        }
+        return;
+      }
+      if (text.startsWith("X,")) {
+        const notice = protocolRef.current.snapshot.notice;
+        pushLog("error", src, `${text} -> ${notice}`);
+        return;
+      }
+      if (text.startsWith("B,")) {
+        pushLog("warn", src, `Gate reboot: ${text}`);
+        return;
+      }
+      if (
+        text.startsWith("R,") ||
+        text.startsWith("E,") ||
+        text.startsWith("P,") ||
+        text === "D,1" ||
+        text.startsWith("[MASTER]") ||
+        text.startsWith("[LINK]")
+      ) {
+        pushLog("rx", src, text);
+      }
+    },
+    [pushLog]
+  );
+
+  const refreshData = useCallback(
+    async (sessionId: string) => {
+      const sb = getSupabase();
+      const [rRes, qRes, runsRes] = await Promise.all([
+        sb.from("tg_runners").select("*").eq("session_id", sessionId).order("created_at", { ascending: true }),
+        sb.from("tg_queue_entries").select("*").eq("session_id", sessionId).order("position", { ascending: true }),
+        sb
+          .from("tg_runs")
+          .select("*")
+          .eq("session_id", sessionId)
+          .order("recorded_at", { ascending: false })
+          .limit(250),
+      ]);
+      if (rRes.error) pushLog("error", "db", `refreshData(tg_runners): ${rRes.error.message}`);
+      if (qRes.error) pushLog("error", "db", `refreshData(tg_queue_entries): ${qRes.error.message}`);
+      if (runsRes.error) pushLog("error", "db", `refreshData(tg_runs): ${runsRes.error.message}`);
+      if (rRes.data) setRunners(rRes.data as Runner[]);
+      if (qRes.data) setQueue(qRes.data as QueueEntry[]);
+      if (runsRes.data) setRuns(runsRes.data as RunRecord[]);
+    },
+    [pushLog]
+  );
 
   const flushOutbox = useCallback(async () => {
     if (!session || !pin) return;
@@ -92,6 +188,7 @@ export default function AdminPage() {
     setOutboxCount(pending.length);
     if (!pending.length) return;
     const sb = getSupabase();
+    let flushedCount = 0;
     for (const item of pending) {
       try {
         const { error } = await sb.rpc("tg_admin_record_run", {
@@ -103,17 +200,32 @@ export default function AdminPage() {
           p_duration_us: item.duration_us,
           p_recorded_at: item.recorded_at,
         });
-        if (!error) removeOutboxByHwUid(item.hw_uid);
-      } catch {
+        if (error) {
+          pushLog("error", "db", `flushOutbox(${item.hw_uid}): ${error.message}`);
+          continue;
+        }
+        removeOutboxByHwUid(item.hw_uid);
+        flushedCount += 1;
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : String(e);
+        pushLog("error", "db", `flushOutbox(${item.hw_uid}): ${msg}`);
         break;
       }
     }
+    if (flushedCount > 0) {
+      pushLog("info", "db", `ซิงค์ข้อมูลค้างจาก Outbox สำเร็จ ${flushedCount} รายการ`);
+    }
     setOutboxCount(loadOutbox().filter((item) => item.session_id === session.id).length);
     await refreshData(session.id);
-  }, [session, pin, refreshData]);
+  }, [session, pin, refreshData, pushLog]);
 
   const handleIncomingRun = useCallback(
     async (ev: ParsedRunEvent) => {
+      pushLog(
+        "info",
+        "run",
+        `รับรอบวิ่ง ${ev.hw_uid} (${ev.duration_ms.toFixed(3)} ms, เกต ${ev.origin_gate} -> ${ev.finish_gate})`
+      );
       if (!session || !pin) return;
       const recordedAt = new Date().toISOString();
       try {
@@ -126,9 +238,12 @@ export default function AdminPage() {
           p_duration_us: ev.duration_us,
           p_recorded_at: recordedAt,
         });
-        if (error) throw error;
+        if (error) throw new Error(error.message);
+        pushLog("info", "db", `บันทึกรอบ ${ev.hw_uid} ลงฐานข้อมูลสำเร็จ`);
         await refreshData(session.id);
-      } catch {
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : String(e);
+        pushLog("error", "db", `tg_admin_record_run failed: ${msg} · เก็บลง Outbox ชั่วคราว`);
         const next = enqueueOutbox({
           hw_uid: ev.hw_uid,
           session_id: session.id,
@@ -140,7 +255,7 @@ export default function AdminPage() {
         setOutboxCount(next.filter((x) => x.session_id === session.id).length);
       }
     },
-    [session, pin, refreshData]
+    [session, pin, refreshData, pushLog]
   );
 
   useEffect(() => {
@@ -176,11 +291,16 @@ export default function AdminPage() {
       const now = performance.now();
       setNowPerf(now);
       if (protocolRef.current.refreshStale(now)) {
+        if (protocolRef.current.snapshot.usbStale) {
+          pushLog("warn", "usb", "Master ไม่ตอบสนองเกิน 3 วินาที (USB stale)");
+        } else {
+          pushLog("info", "usb", "Master กลับมาตอบสนองปกติ (USB recovered)");
+        }
         setHw({ ...protocolRef.current.snapshot });
       }
     }, 100);
     return () => clearInterval(timer);
-  }, [hw.connected]);
+  }, [hw.connected, pushLog]);
 
   useEffect(() => {
     if (!session) return;
@@ -255,37 +375,56 @@ export default function AdminPage() {
           ? new Date(Date.now() - Math.max(0, now - snap.settings.pairSinceMs)).toISOString()
           : null;
 
-      void getSupabase().rpc("tg_admin_upsert_telemetry", {
-        p_session_id: session.id,
-        p_pin: pin,
-        p_gates: gateRows,
-        p_live_state: {
-          master_online: snap.connected && !snap.usbStale,
-          timing_mode: snap.epoch !== 0,
-          epoch: snap.epoch,
-          applied_mask: snap.settings.appliedMask,
-          synced_mask: snap.settings.syncedMask,
-          pair_running_since_iso: pairRunningSinceIso,
-          pair_last_ms: snap.settings.pairResultMs || null,
-          course_start_gate: snap.settings.active[0],
-          course_finish_gate: snap.settings.active[1],
-          last_event_at: new Date().toISOString(),
-        },
-      });
+      void getSupabase()
+        .rpc("tg_admin_upsert_telemetry", {
+          p_session_id: session.id,
+          p_pin: pin,
+          p_gates: gateRows,
+          p_live_state: {
+            master_online: snap.connected && !snap.usbStale,
+            timing_mode: snap.epoch !== 0,
+            epoch: snap.epoch,
+            applied_mask: snap.settings.appliedMask,
+            synced_mask: snap.settings.syncedMask,
+            pair_running_since_iso: pairRunningSinceIso,
+            pair_last_ms: snap.settings.pairResultMs || null,
+            course_start_gate: snap.settings.active[0],
+            course_finish_gate: snap.settings.active[1],
+            last_event_at: new Date().toISOString(),
+          },
+        })
+        .then(({ error }) => {
+          if (error) {
+            if (error.message !== lastTelemetryErrRef.current) {
+              lastTelemetryErrRef.current = error.message;
+              pushLog("error", "db", `tg_admin_upsert_telemetry: ${error.message}`);
+            }
+          } else {
+            lastTelemetryErrRef.current = "";
+          }
+        });
     }, 1200);
     return () => clearInterval(timer);
-  }, [session, pin]);
+  }, [session, pin, pushLog]);
 
   async function sendCommand(cmd: string) {
-    if (protocolRef.current.snapshot.simulated && simulatorRef.current) {
+    const isSim = protocolRef.current.snapshot.simulated;
+    pushLog("tx", isSim ? "sim" : "serial", `TX: ${cmd.replace(/\r?\n/g, "\\n")}`);
+    if (isSim && simulatorRef.current) {
       simulatorRef.current.sendCommand(cmd);
       return;
     }
     const port = portRef.current;
-    if (!port?.writable || port.writable.locked) return;
+    if (!port?.writable || port.writable.locked) {
+      pushLog("warn", "usb", `ส่งคำสั่งไม่สำเร็จ (พอร์ตไม่พร้อมหรือถูกล็อก): ${cmd.trim()}`);
+      return;
+    }
     const writer = port.writable.getWriter();
     try {
       await writer.write(new TextEncoder().encode(cmd));
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      pushLog("error", "usb", `เขียนคำสั่งผ่าน USB ไม่สำเร็จ: ${msg}`);
     } finally {
       writer.releaseLock();
     }
@@ -293,14 +432,31 @@ export default function AdminPage() {
 
   async function connectUsb(useKnown = false) {
     const nav = navigator as unknown as NavigatorWithSerial;
-    if (!nav.serial) return;
+    if (!nav.serial) {
+      pushLog("error", "usb", "เบราว์เซอร์นี้ไม่รองรับ Web Serial API");
+      return;
+    }
     simulatorRef.current?.stop();
     simulatorRef.current = null;
 
     let device: SerialPortLike | null = null;
     let opened = false;
+    let connectErrMsg: string | null = null;
     try {
       device = useKnown && knownPortRef.current ? knownPortRef.current : await nav.serial.requestPort();
+      const info = device.getInfo();
+      const vid =
+        info.usbVendorId !== undefined
+          ? info.usbVendorId.toString(16).toUpperCase().padStart(4, "0")
+          : "????";
+      const pid =
+        info.usbProductId !== undefined
+          ? info.usbProductId.toString(16).toUpperCase().padStart(4, "0")
+          : "????";
+      const vidPid = `VID:${vid} PID:${pid}`;
+      setUsbInfo(vidPid);
+      pushLog("info", "usb", `เปิดพอร์ต USB (${vidPid}) ที่ 115200 baud...`);
+
       await device.open({ baudRate: 115200 });
       opened = true;
       portRef.current = device;
@@ -309,29 +465,37 @@ export default function AdminPage() {
       readerRef.current = reader;
       protocolRef.current.reset(true, false);
       setHw({ ...protocolRef.current.snapshot });
+      pushLog("info", "usb", "เชื่อมต่อ USB สำเร็จ · ส่งคำสั่ง ?");
       await sendCommand("?");
 
       const decoder = new TextDecoder();
       let buffer = "";
       while (true) {
         const { value, done } = await reader.read();
-        if (done) break;
+        if (done) {
+          pushLog("warn", "usb", "USB stream ปิดการเชื่อมต่อ (EOF)");
+          break;
+        }
         buffer += decoder.decode(value, { stream: true });
         const lines = buffer.split("\n");
         buffer = lines.pop() ?? "";
         let changed = false;
         const now = performance.now();
         for (const entry of lines) {
-          if (protocolRef.current.feedLine(entry, now)) changed = true;
+          const ok = protocolRef.current.feedLine(entry, now);
+          logIncomingLine(entry, ok, false);
+          if (ok) changed = true;
         }
         if (changed) setHw({ ...protocolRef.current.snapshot });
         if (buffer.length > 4096) buffer = "";
       }
     } catch (e) {
       const msg = e instanceof Error ? e.message : "เชื่อมต่อ USB ไม่สำเร็จ";
-      if (!String(msg).includes("No port selected")) {
-        protocolRef.current.snapshot.notice = `อ่านพอร์ตไม่ได้: ${msg}`;
-        setHw({ ...protocolRef.current.snapshot });
+      if (String(msg).includes("No port selected")) {
+        pushLog("info", "usb", "ผู้ใช้ยกเลิกการเลือกพอร์ต USB");
+      } else {
+        connectErrMsg = `อ่านพอร์ตไม่ได้: ${msg}`;
+        pushLog("error", "usb", connectErrMsg);
       }
     } finally {
       if (readerRef.current) {
@@ -347,11 +511,16 @@ export default function AdminPage() {
         } catch {}
       }
       protocolRef.current.reset(false, false);
+      if (connectErrMsg) {
+        protocolRef.current.snapshot.notice = connectErrMsg;
+      }
+      setUsbInfo("—");
       setHw({ ...protocolRef.current.snapshot });
     }
   }
 
   async function disconnectUsb() {
+    pushLog("info", "usb", "ผู้ใช้สั่งตัดการเชื่อมต่อ USB");
     if (readerRef.current) {
       try {
         await readerRef.current.cancel();
@@ -365,11 +534,15 @@ export default function AdminPage() {
       simulatorRef.current = null;
       protocolRef.current.reset(false, false);
       setHw({ ...protocolRef.current.snapshot });
+      pushLog("info", "sim", "หยุดโหมดจำลองฮาร์ดแวร์");
       return;
     }
     protocolRef.current.reset(true, true);
+    pushLog("info", "sim", "เริ่มโหมดจำลองฮาร์ดแวร์ (Simulator)");
     const sim = new HardwareSimulator((line) => {
-      if (protocolRef.current.feedLine(line, performance.now())) {
+      const ok = protocolRef.current.feedLine(line, performance.now());
+      logIncomingLine(line, ok, true);
+      if (ok) {
         setHw({ ...protocolRef.current.snapshot });
       }
     });
@@ -383,10 +556,14 @@ export default function AdminPage() {
 
   async function loadTokens() {
     if (!session || !pin) return;
-    const { data } = await getSupabase().rpc("tg_admin_list_runner_tokens", {
+    const { data, error } = await getSupabase().rpc("tg_admin_list_runner_tokens", {
       p_session_id: session.id,
       p_pin: pin,
     });
+    if (error) {
+      pushLog("error", "db", `tg_admin_list_runner_tokens: ${error.message}`);
+      return;
+    }
     if (Array.isArray(data)) {
       const next: Record<string, string> = {};
       for (const row of data as Array<{ runner_id: string; share_token: string }>) {
@@ -398,7 +575,7 @@ export default function AdminPage() {
 
   async function updateSession(patch: Partial<Session>) {
     if (!session || !pin) return;
-    const { data } = await getSupabase().rpc("tg_admin_update_session", {
+    const { data, error } = await getSupabase().rpc("tg_admin_update_session", {
       p_session_id: session.id,
       p_pin: pin,
       p_title: patch.title ?? session.title,
@@ -411,6 +588,10 @@ export default function AdminPage() {
       p_auto_advance: patch.auto_advance ?? session.auto_advance,
       p_status: patch.status ?? session.status,
     });
+    if (error) {
+      pushLog("error", "db", `tg_admin_update_session: ${error.message}`);
+      return;
+    }
     if (data) setSession(data as Session);
   }
 
@@ -461,6 +642,11 @@ export default function AdminPage() {
   const unassignedCount = useMemo(
     () => runs.filter((r) => !r.runner_id && r.status === "valid").length,
     [runs]
+  );
+
+  const errorCount = useMemo(
+    () => logs.filter((l) => l.level === "error").length,
+    [logs]
   );
 
   if (!session) {
@@ -558,6 +744,25 @@ export default function AdminPage() {
             )}
             <button
               type="button"
+              onClick={() => setLogOpen((v) => !v)}
+              className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium transition ${
+                logOpen
+                  ? "bg-[#007aff] text-white"
+                  : dark
+                  ? "bg-white/10 text-white hover:bg-white/15"
+                  : "bg-[#e5e5ea]/80 text-[#1d1d1f] hover:bg-[#e5e5ea]"
+              }`}
+            >
+              <Terminal className="h-3.5 w-3.5" />
+              Log ฮาร์ดแวร์
+              {errorCount > 0 && (
+                <span className="rounded-full bg-red-500 px-1.5 py-0.5 text-[10px] font-bold text-white tabular-nums">
+                  {errorCount}
+                </span>
+              )}
+            </button>
+            <button
+              type="button"
               onClick={() =>
                 setDark((d) => {
                   const next = !d;
@@ -601,40 +806,44 @@ export default function AdminPage() {
               onUpdateSession={updateSession}
               onLoadTokens={loadTokens}
               onQueueAction={async (action, entryId) => {
-                await getSupabase().rpc("tg_admin_queue_action", {
+                const { error } = await getSupabase().rpc("tg_admin_queue_action", {
                   p_session_id: session.id,
                   p_pin: pin,
                   p_action: action,
                   p_entry_id: entryId ?? null,
                 });
+                if (error) pushLog("error", "db", `tg_admin_queue_action(${action}): ${error.message}`);
                 await refreshData(session.id);
               }}
               onEnqueueRunner={async (runnerId, slot = "waiting") => {
-                await getSupabase().rpc("tg_admin_enqueue_runner", {
+                const { error } = await getSupabase().rpc("tg_admin_enqueue_runner", {
                   p_session_id: session.id,
                   p_pin: pin,
                   p_runner_id: runnerId,
                   p_slot: slot,
                 });
+                if (error) pushLog("error", "db", `tg_admin_enqueue_runner(${slot}): ${error.message}`);
                 await refreshData(session.id);
               }}
               onVoidRun={async (runId, makeVoid, restoreRunner = false) => {
-                await getSupabase().rpc("tg_admin_void_run", {
+                const { error } = await getSupabase().rpc("tg_admin_void_run", {
                   p_session_id: session.id,
                   p_pin: pin,
                   p_run_id: runId,
                   p_void: makeVoid,
                   p_restore_runner: restoreRunner,
                 });
+                if (error) pushLog("error", "db", `tg_admin_void_run: ${error.message}`);
                 await refreshData(session.id);
               }}
               onAssignRun={async (runId, runnerId) => {
-                await getSupabase().rpc("tg_admin_assign_run", {
+                const { error } = await getSupabase().rpc("tg_admin_assign_run", {
                   p_session_id: session.id,
                   p_pin: pin,
                   p_run_id: runId,
                   p_runner_id: runnerId,
                 });
+                if (error) pushLog("error", "db", `tg_admin_assign_run: ${error.message}`);
                 await refreshData(session.id);
               }}
             />
@@ -646,22 +855,24 @@ export default function AdminPage() {
               runs={runs}
               dark={dark}
               onVoidRun={async (runId, makeVoid) => {
-                await getSupabase().rpc("tg_admin_void_run", {
+                const { error } = await getSupabase().rpc("tg_admin_void_run", {
                   p_session_id: session.id,
                   p_pin: pin,
                   p_run_id: runId,
                   p_void: makeVoid,
                   p_restore_runner: false,
                 });
+                if (error) pushLog("error", "db", `tg_admin_void_run: ${error.message}`);
                 await refreshData(session.id);
               }}
               onAssignRun={async (runId, runnerId) => {
-                await getSupabase().rpc("tg_admin_assign_run", {
+                const { error } = await getSupabase().rpc("tg_admin_assign_run", {
                   p_session_id: session.id,
                   p_pin: pin,
                   p_run_id: runId,
                   p_runner_id: runnerId,
                 });
+                if (error) pushLog("error", "db", `tg_admin_assign_run: ${error.message}`);
                 await refreshData(session.id);
               }}
             />
@@ -690,12 +901,16 @@ export default function AdminPage() {
         dark={dark}
         onClose={() => setAddRunnerOpen(false)}
         onAddRunnersBatch={async (list, enqueue) => {
-          const { data } = await getSupabase().rpc("tg_admin_add_runners", {
+          const { data, error } = await getSupabase().rpc("tg_admin_add_runners", {
             p_session_id: session.id,
             p_pin: pin,
             p_runners: list,
             p_enqueue: enqueue,
           });
+          if (error) {
+            pushLog("error", "db", `tg_admin_add_runners: ${error.message}`);
+            return;
+          }
           if (Array.isArray(data)) {
             setTokenMap((prev) => {
               const next = { ...prev };
@@ -759,6 +974,22 @@ export default function AdminPage() {
           </div>
         </div>
       )}
+
+      <HardwareLogPanel
+        open={logOpen}
+        onClose={() => setLogOpen(false)}
+        logs={logs}
+        errorCount={errorCount}
+        includeHeartbeat={includeHeartbeat}
+        onToggleHeartbeat={toggleIncludeHeartbeat}
+        onClear={() => setLogs([])}
+        onSendCommand={(c) => void sendCommand(c)}
+        hw={hw}
+        usbInfo={usbInfo}
+        outboxCount={outboxCount}
+        sessionCode={session.code}
+        dark={dark}
+      />
     </div>
   );
 }
