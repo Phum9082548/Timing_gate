@@ -1,0 +1,61 @@
+name: Deploy Web to Vercel Production
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "web/**"
+      - ".github/workflows/deploy-vercel.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: vercel-production
+  cancel-in-progress: true
+
+env:
+  VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+  VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+  VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Verify required Vercel secrets
+        run: |
+          missing=""
+          [ -z "${VERCEL_TOKEN}" ] && missing="${missing} VERCEL_TOKEN"
+          [ -z "${VERCEL_ORG_ID}" ] && missing="${missing} VERCEL_ORG_ID"
+          [ -z "${VERCEL_PROJECT_ID}" ] && missing="${missing} VERCEL_PROJECT_ID"
+          if [ -n "${missing}" ]; then
+            echo "::error::Missing GitHub Actions secrets:${missing}. Add them in Settings -> Secrets and variables -> Actions."
+            exit 1
+          fi
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: "web/package-lock.json"
+
+      - name: Install web dependencies and typecheck
+        working-directory: web
+        run: |
+          npm ci
+          npx tsc --noEmit
+
+      - name: Install Vercel CLI
+        run: npm install -g vercel
+
+      - name: Pull Vercel production environment
+        run: vercel pull --yes --environment=production
+
+      - name: Build production bundle
+        run: vercel build --prod
+
+      - name: Deploy prebuilt bundle to Vercel Production
+        run: vercel deploy --prebuilt --prod

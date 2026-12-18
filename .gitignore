@@ -3,6 +3,9 @@
 /*
 !/.gitignore
 !/README.md
+!/.github/
+!/.github/workflows/
+!/.github/workflows/*.yml
 !/phase3/
 /phase3/*
 !/phase3/README.md

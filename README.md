@@ -41,6 +41,10 @@ npm run dev
 npm test
 ```
 
+### Auto-Deploy ด้วย GitHub Actions
+
+ทุกครั้งที่ push โค้ดใน `web/` ขึ้น branch `main` (หรือสั่งรันเองจากแท็บ Actions) workflow [`.github/workflows/deploy-vercel.yml`](.github/workflows/deploy-vercel.yml) จะรัน `tsc --noEmit`, `vercel build --prod` และ `vercel deploy --prebuilt --prod` ขึ้น Production ให้อัตโนมัติ (ต้องตั้งค่า GitHub Actions Secrets ไว้ 3 ตัวใน Settings ของ repo ได้แก่ `VERCEL_TOKEN`, `VERCEL_ORG_ID` และ `VERCEL_PROJECT_ID`)
+
 ## เริ่มใช้งานจากซอร์ส
 
 ```powershell
