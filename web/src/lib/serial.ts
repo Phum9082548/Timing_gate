@@ -169,9 +169,11 @@ export class Phase3ProtocolState {
       return true;
     }
 
-    if (text.startsWith("[LINK]")) {
-      this.snapshot.linkDiagnostic = text;
-      this.snapshot.linkAt = now;
+    if (text.startsWith("[LINK]") || text.startsWith("[RF]")) {
+      if (text.startsWith("[LINK]")) {
+        this.snapshot.linkDiagnostic = text;
+        this.snapshot.linkAt = now;
+      }
       this.snapshot.masterAt = now;
       this.snapshot.usbStale = false;
       return true;

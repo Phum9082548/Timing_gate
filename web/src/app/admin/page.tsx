@@ -151,7 +151,8 @@ export default function AdminPage() {
         text.startsWith("P,") ||
         text === "D,1" ||
         text.startsWith("[MASTER]") ||
-        text.startsWith("[LINK]")
+        text.startsWith("[LINK]") ||
+        text.startsWith("[RF]")
       ) {
         pushLog("rx", src, text);
       }
@@ -313,9 +314,12 @@ export default function AdminPage() {
       .channel(`admin-session-${sessionId}`)
       .on(
         "postgres_changes",
-        { event: "*", schema: "public", table: "tg_sessions", filter: `id=eq.${sessionId}` },
+        { event: "UPDATE", schema: "public", table: "tg_sessions", filter: `id=eq.${sessionId}` },
         (payload) => {
-          if (payload.new) setSession(payload.new as Session);
+          const next = payload.new as Partial<Session> | null | undefined;
+          if (next && typeof next.id === "string" && next.id.length > 0) {
+            setSession((prev) => (prev && prev.id === next.id ? { ...prev, ...next } : prev));
+          }
         }
       )
       .on(
