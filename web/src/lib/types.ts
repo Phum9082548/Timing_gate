@@ -14,6 +14,12 @@ export interface LiveState {
   last_event_at?: string | null;
   course_start_gate?: number;
   course_finish_gate?: number;
+  course_mid_gate?: number | null;
+  pair_split1_ms?: number | null;
+  pair_last_split1_ms?: number | null;
+  pair_last_split2_ms?: number | null;
+  gate_online_mask?: number;
+  gate_beam_mask?: number;
 }
 
 export interface Session {
@@ -149,4 +155,7 @@ export interface HardwareSettingsState {
   settingsSeen: boolean;
   pairSinceMs: number | null;
   pairResultMs: number;
+  pairSplit1Ms: number | null;
+  pairLastSplit1Ms: number | null;
+  pairLastSplit2Ms: number | null;
 }

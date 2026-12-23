@@ -1,4 +1,4 @@
-import { HARDWARE_DEFAULTS } from "./format";
+import { getMiddleGate, HARDWARE_DEFAULTS } from "./format";
 import type {
   GateLive,
   HardwareSettingsState,
@@ -51,6 +51,13 @@ export interface ParsedBeamEdge {
   stamp_us: number;
 }
 
+export interface ParsedSplitEvent {
+  gate_id: number;
+  start_gate: number;
+  finish_gate: number;
+  split_ms: number;
+}
+
 export interface HardwareSnapshot {
   connected: boolean;
   simulated: boolean;
@@ -98,6 +105,9 @@ export function createInitialHardwareSnapshot(): HardwareSnapshot {
       settingsSeen: false,
       pairSinceMs: null,
       pairResultMs: 0,
+      pairSplit1Ms: null,
+      pairLastSplit1Ms: null,
+      pairLastSplit2Ms: null,
     },
   };
 }
@@ -119,13 +129,16 @@ export class Phase3ProtocolState {
   private seenRunUids = new Set<string>();
   private onRunCallback?: (run: ParsedRunEvent) => void;
   private onEdgeCallback?: (edge: ParsedBeamEdge) => void;
+  private onSplitCallback?: (split: ParsedSplitEvent) => void;
 
   setCallbacks(cbs: {
     onRun?: (run: ParsedRunEvent) => void;
     onEdge?: (edge: ParsedBeamEdge) => void;
+    onSplit?: (split: ParsedSplitEvent) => void;
   }) {
     this.onRunCallback = cbs.onRun;
     this.onEdgeCallback = cbs.onEdge;
+    this.onSplitCallback = cbs.onSplit;
   }
 
   reset(keepConnected = false, simulated = false) {
@@ -202,12 +215,20 @@ export class Phase3ProtocolState {
       const changed = String(this.snapshot.settings.active) !== String(incoming);
       if (changed) {
         this.snapshot.settings.pairResultMs = 0;
+        this.snapshot.settings.pairSplit1Ms = null;
+        this.snapshot.settings.pairLastSplit1Ms = null;
+        this.snapshot.settings.pairLastSplit2Ms = null;
       }
+      const wasRunning = this.snapshot.settings.pairSinceMs !== null;
+      const nowRunning = v[7] > 0;
       this.snapshot.settings.active = incoming;
       this.snapshot.settings.appliedMask = v[5];
       this.snapshot.settings.syncedMask = v[6];
       this.snapshot.settings.settingsSeen = true;
       this.snapshot.settings.pairSinceMs = v[7] ? now - (v[7] - 1) : null;
+      if (!wasRunning && nowRunning) {
+        this.snapshot.settings.pairSplit1Ms = null;
+      }
       return true;
     }
 
@@ -223,6 +244,7 @@ export class Phase3ProtocolState {
       this.snapshot.notice = msg;
       if (code === 0 || code === 2) {
         this.snapshot.settings.pairSinceMs = null;
+        this.snapshot.settings.pairSplit1Ms = null;
       }
       return true;
     }
@@ -233,6 +255,9 @@ export class Phase3ProtocolState {
       if (this.snapshot.epoch !== v[0]) {
         this.snapshot.settings.pairSinceMs = null;
         this.snapshot.settings.pairResultMs = 0;
+        this.snapshot.settings.pairSplit1Ms = null;
+        this.snapshot.settings.pairLastSplit1Ms = null;
+        this.snapshot.settings.pairLastSplit2Ms = null;
         this.snapshot.settings.syncedMask = 0;
         this.snapshot.flashes = {};
         this.snapshot.pulses = {};
@@ -323,6 +348,7 @@ export class Phase3ProtocolState {
       this.snapshot.masterAt = now;
       this.snapshot.usbStale = false;
       const [, beam, valid, mv, ma, pct, path, loss, gateEpoch] = v;
+      const prevBeam = this.snapshot.gates[id]?.beam ?? 0;
       this.snapshot.gates[id] = {
         id,
         beam,
@@ -338,6 +364,27 @@ export class Phase3ProtocolState {
       };
       if (loss) {
         delete this.snapshot.runningSince[id];
+      }
+      const startG = this.snapshot.settings.active[0];
+      const finishG = this.snapshot.settings.active[1];
+      const midG = getMiddleGate(startG, finishG);
+      if (
+        midG === id &&
+        this.snapshot.epoch !== 0 &&
+        this.snapshot.settings.pairSinceMs !== null &&
+        this.snapshot.settings.pairSplit1Ms === null &&
+        prevBeam === 0 &&
+        beam === 1
+      ) {
+        const splitMs = Math.max(1, now - this.snapshot.settings.pairSinceMs);
+        this.snapshot.settings.pairSplit1Ms = splitMs;
+        this.snapshot.flashes[id] = now + 500;
+        this.onSplitCallback?.({
+          gate_id: id,
+          start_gate: startG,
+          finish_gate: finishG,
+          split_ms: splitMs,
+        });
       }
       return true;
     }
@@ -363,8 +410,18 @@ export class Phase3ProtocolState {
       const [, sessionEpoch, boot, seq, us, origin] = v;
       const uid = `${id}/${sessionEpoch}/${boot}/${seq}`;
       if (origin && sessionEpoch === this.snapshot.epoch) {
+        const totalMs = us / 1000;
+        const split1 = this.snapshot.settings.pairSplit1Ms;
+        if (split1 !== null && split1 > 0 && split1 < totalMs) {
+          this.snapshot.settings.pairLastSplit1Ms = split1;
+          this.snapshot.settings.pairLastSplit2Ms = Math.max(0, totalMs - split1);
+        } else {
+          this.snapshot.settings.pairLastSplit1Ms = null;
+          this.snapshot.settings.pairLastSplit2Ms = null;
+        }
         this.snapshot.settings.pairSinceMs = null;
-        this.snapshot.settings.pairResultMs = us / 1000;
+        this.snapshot.settings.pairSplit1Ms = null;
+        this.snapshot.settings.pairResultMs = totalMs;
       }
       if (sessionEpoch === this.snapshot.epoch && this.snapshot.gates[id]) {
         this.snapshot.gates[id] = {
@@ -464,6 +521,16 @@ export class HardwareSimulator {
     this.tick();
     setTimeout(() => {
       this.beamBlocked[this.startGate || 1] = false;
+      this.tick();
+    }, 220);
+  }
+
+  triggerCrossGateSplit(midGate = 2) {
+    if (!this.epoch || this.pairRunningSincePerf === null) return;
+    this.beamBlocked[midGate] = true;
+    this.tick();
+    setTimeout(() => {
+      this.beamBlocked[midGate] = false;
       this.tick();
     }, 220);
   }

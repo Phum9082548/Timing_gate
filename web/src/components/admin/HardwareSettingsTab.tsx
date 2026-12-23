@@ -6,6 +6,7 @@ import {
   PA_NAMES,
   courseName,
   getGateBit,
+  getMiddleGate,
   routeText,
   setGateBit,
 } from "@/lib/format";
@@ -227,7 +228,9 @@ export function HardwareSettingsTab({
             <div className="flex flex-col justify-center">
               <strong className="text-sm">{courseName(draft[0], draft[1])}</strong>
               <span className={`text-xs ${subText}`}>
-                {draft[0] !== draft[1]
+                {getMiddleGate(draft[0], draft[1]) !== null
+                  ? "โหมด 3 เกต (Hybrid): จับเวลารวม G1→G3 ระดับ µs + จับ Split เกตกลาง G2 อัตโนมัติ"
+                  : draft[0] !== draft[1]
                   ? "ครั้งละ 1 คน · เทียบนาฬิกาสองเกต"
                   : "ผ่านเกตเดิมครั้งแรกเพื่อเริ่ม ครั้งถัดไปเพื่อจบ"}
               </span>

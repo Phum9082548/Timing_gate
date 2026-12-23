@@ -10,10 +10,11 @@ import {
   type HardwareSnapshot,
   type NavigatorWithSerial,
   type ParsedRunEvent,
+  type ParsedSplitEvent,
   type SerialPortLike,
 } from "@/lib/serial";
 import { enqueueOutbox, loadOutbox, removeOutboxByHwUid } from "@/lib/outbox";
-import { buildCsvDownload, formatPace, formatStopwatchMs } from "@/lib/format";
+import { buildCsvDownload, formatPace, formatStopwatchMs, getMiddleGate } from "@/lib/format";
 import type { QueueEntry, RunRecord, Runner, Session } from "@/lib/types";
 import { SessionGate } from "@/components/admin/SessionGate";
 import { AdminSidebar, type AdminView } from "@/components/admin/AdminSidebar";
@@ -82,6 +83,7 @@ export default function AdminPage() {
   const logIdRef = useRef(1);
   const [usbInfo, setUsbInfo] = useState("—");
   const lastTelemetryErrRef = useRef<string>("");
+  const pushTelemetryRef = useRef<() => void>(() => {});
 
   const toggleIncludeHeartbeat = useCallback((next: boolean) => {
     includeHeartbeatRef.current = next;
@@ -222,6 +224,7 @@ export default function AdminPage() {
 
   const handleIncomingRun = useCallback(
     async (ev: ParsedRunEvent) => {
+      pushTelemetryRef.current();
       pushLog(
         "info",
         "run",
@@ -259,11 +262,24 @@ export default function AdminPage() {
     [session, pin, refreshData, pushLog]
   );
 
+  const handleIncomingSplit = useCallback(
+    (ev: ParsedSplitEvent) => {
+      pushLog(
+        "info",
+        "run",
+        `ผ่านเกตกลาง G${ev.gate_id} (Split 1: ${ev.split_ms.toFixed(0)} ms)`
+      );
+      pushTelemetryRef.current();
+    },
+    [pushLog]
+  );
+
   useEffect(() => {
     protocolRef.current.setCallbacks({
       onRun: (ev) => void handleIncomingRun(ev),
+      onSplit: (ev) => handleIncomingSplit(ev),
     });
-  }, [handleIncomingRun]);
+  }, [handleIncomingRun, handleIncomingSplit]);
 
   useEffect(() => {
     const nav = navigator as unknown as NavigatorWithSerial;
@@ -347,69 +363,93 @@ export default function AdminPage() {
     };
   }, [session?.id, refreshData, flushOutbox]);
 
+  const pushTelemetryNow = useCallback(() => {
+    if (!session || !pin) return;
+    const snap = protocolRef.current.snapshot;
+    if (!snap.connected) return;
+    const now = performance.now();
+    let gateOnlineMask = 0;
+    let gateBeamMask = 0;
+    const gateRows = [1, 2, 3].map((id) => {
+      const g = snap.gates[id];
+      const q = snap.quality[id];
+      const online = isGateLive(snap, id, now);
+      const beamBlocked = Boolean(g?.beam);
+      if (online) gateOnlineMask |= 1 << id;
+      if (beamBlocked) gateBeamMask |= 1 << id;
+      return {
+        gate_id: id,
+        online,
+        beam_blocked: beamBlocked,
+        power_valid: Boolean(g?.valid),
+        voltage_mv: g?.mv ?? 0,
+        current_ma: g?.ma ?? 0,
+        battery_pct: g?.pct ?? -1,
+        route_path: g?.path ?? 0,
+        link_ok_20: q?.ok ?? 0,
+        link_samples_20: q?.samples ?? 0,
+        pa_level: q?.pa ?? 0,
+        gate_pa_level: q?.gatePA ?? 0,
+        synced: Boolean(snap.settings.syncedMask & (1 << id)),
+        applied: Boolean(snap.settings.appliedMask & (1 << id)),
+      };
+    });
+
+    const pairRunningSinceIso =
+      snap.settings.pairSinceMs !== null
+        ? new Date(Date.now() - Math.max(0, now - snap.settings.pairSinceMs)).toISOString()
+        : null;
+
+    const startGate = snap.settings.active[0];
+    const finishGate = snap.settings.active[1];
+
+    void getSupabase()
+      .rpc("tg_admin_upsert_telemetry", {
+        p_session_id: session.id,
+        p_pin: pin,
+        p_gates: gateRows,
+        p_live_state: {
+          master_online: snap.connected && !snap.usbStale,
+          timing_mode: snap.epoch !== 0,
+          epoch: snap.epoch,
+          applied_mask: snap.settings.appliedMask,
+          synced_mask: snap.settings.syncedMask,
+          pair_running_since_iso: pairRunningSinceIso,
+          pair_last_ms: snap.settings.pairResultMs || null,
+          course_start_gate: startGate,
+          course_finish_gate: finishGate,
+          course_mid_gate: getMiddleGate(startGate, finishGate),
+          pair_split1_ms: snap.settings.pairSplit1Ms,
+          pair_last_split1_ms: snap.settings.pairLastSplit1Ms,
+          pair_last_split2_ms: snap.settings.pairLastSplit2Ms,
+          gate_online_mask: gateOnlineMask,
+          gate_beam_mask: gateBeamMask,
+          last_event_at: new Date().toISOString(),
+        },
+      })
+      .then(({ error }) => {
+        if (error) {
+          if (error.message !== lastTelemetryErrRef.current) {
+            lastTelemetryErrRef.current = error.message;
+            pushLog("error", "db", `tg_admin_upsert_telemetry: ${error.message}`);
+          }
+        } else {
+          lastTelemetryErrRef.current = "";
+        }
+      });
+  }, [session, pin, pushLog]);
+
+  useEffect(() => {
+    pushTelemetryRef.current = pushTelemetryNow;
+  }, [pushTelemetryNow]);
+
   useEffect(() => {
     if (!session || !pin) return;
     const timer = setInterval(() => {
-      const snap = protocolRef.current.snapshot;
-      if (!snap.connected) return;
-      const now = performance.now();
-      const gateRows = [1, 2, 3].map((id) => {
-        const g = snap.gates[id];
-        const q = snap.quality[id];
-        return {
-          gate_id: id,
-          online: isGateLive(snap, id, now),
-          beam_blocked: Boolean(g?.beam),
-          power_valid: Boolean(g?.valid),
-          voltage_mv: g?.mv ?? 0,
-          current_ma: g?.ma ?? 0,
-          battery_pct: g?.pct ?? -1,
-          route_path: g?.path ?? 0,
-          link_ok_20: q?.ok ?? 0,
-          link_samples_20: q?.samples ?? 0,
-          pa_level: q?.pa ?? 0,
-          gate_pa_level: q?.gatePA ?? 0,
-          synced: Boolean(snap.settings.syncedMask & (1 << id)),
-          applied: Boolean(snap.settings.appliedMask & (1 << id)),
-        };
-      });
-
-      const pairRunningSinceIso =
-        snap.settings.pairSinceMs !== null
-          ? new Date(Date.now() - Math.max(0, now - snap.settings.pairSinceMs)).toISOString()
-          : null;
-
-      void getSupabase()
-        .rpc("tg_admin_upsert_telemetry", {
-          p_session_id: session.id,
-          p_pin: pin,
-          p_gates: gateRows,
-          p_live_state: {
-            master_online: snap.connected && !snap.usbStale,
-            timing_mode: snap.epoch !== 0,
-            epoch: snap.epoch,
-            applied_mask: snap.settings.appliedMask,
-            synced_mask: snap.settings.syncedMask,
-            pair_running_since_iso: pairRunningSinceIso,
-            pair_last_ms: snap.settings.pairResultMs || null,
-            course_start_gate: snap.settings.active[0],
-            course_finish_gate: snap.settings.active[1],
-            last_event_at: new Date().toISOString(),
-          },
-        })
-        .then(({ error }) => {
-          if (error) {
-            if (error.message !== lastTelemetryErrRef.current) {
-              lastTelemetryErrRef.current = error.message;
-              pushLog("error", "db", `tg_admin_upsert_telemetry: ${error.message}`);
-            }
-          } else {
-            lastTelemetryErrRef.current = "";
-          }
-        });
+      pushTelemetryNow();
     }, 1200);
     return () => clearInterval(timer);
-  }, [session, pin, pushLog]);
+  }, [session, pin, pushTelemetryNow]);
 
   async function sendCommand(cmd: string) {
     const isSim = protocolRef.current.snapshot.simulated;
@@ -524,13 +564,24 @@ export default function AdminPage() {
         const lines = buffer.split("\n");
         buffer = lines.pop() ?? "";
         let changed = false;
+        let urgentTelemetry = false;
         const now = performance.now();
         for (const entry of lines) {
+          const prevRunning = protocolRef.current.snapshot.settings.pairSinceMs !== null;
+          const prevEpoch = protocolRef.current.snapshot.epoch;
           const ok = protocolRef.current.feedLine(entry, now);
           logIncomingLine(entry, ok, false);
-          if (ok) changed = true;
+          if (ok) {
+            changed = true;
+            const curRunning = protocolRef.current.snapshot.settings.pairSinceMs !== null;
+            const curEpoch = protocolRef.current.snapshot.epoch;
+            if (curRunning !== prevRunning || curEpoch !== prevEpoch) {
+              urgentTelemetry = true;
+            }
+          }
         }
         if (changed) setHw({ ...protocolRef.current.snapshot });
+        if (urgentTelemetry) pushTelemetryRef.current();
         if (buffer.length > 4096) buffer = "";
       }
     } catch (e) {
@@ -588,10 +639,17 @@ export default function AdminPage() {
     protocolRef.current.reset(true, true);
     pushLog("info", "sim", "เริ่มโหมดจำลองฮาร์ดแวร์ (Simulator)");
     const sim = new HardwareSimulator((line) => {
+      const prevRunning = protocolRef.current.snapshot.settings.pairSinceMs !== null;
+      const prevEpoch = protocolRef.current.snapshot.epoch;
       const ok = protocolRef.current.feedLine(line, performance.now());
       logIncomingLine(line, ok, true);
       if (ok) {
         setHw({ ...protocolRef.current.snapshot });
+        const curRunning = protocolRef.current.snapshot.settings.pairSinceMs !== null;
+        const curEpoch = protocolRef.current.snapshot.epoch;
+        if (curRunning !== prevRunning || curEpoch !== prevEpoch) {
+          pushTelemetryRef.current();
+        }
       }
     });
     simulatorRef.current = sim;

@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { QrCode, Search, AlertTriangle, Undo2, X, Trash2 } from "lucide-react";
 import type { QueueEntry, RunRecord, Runner, Session } from "@/lib/types";
 import type { HardwareSimulator, HardwareSnapshot } from "@/lib/serial";
-import { courseName, formatStopwatchMs } from "@/lib/format";
+import { courseName, formatClockMs, formatStopwatchMs, getMiddleGate } from "@/lib/format";
 import { QrCodeBox } from "@/components/QrCodeBox";
 import { usePublicOrigin } from "@/lib/publicOrigin";
 
@@ -112,6 +112,7 @@ export function LiveControlView({
   // Live clock calculation
   const masterOnline = hw.connected && !hw.usbStale;
   const pairMode = hw.settings.active[0] !== hw.settings.active[1];
+  const midGate = pairMode ? getMiddleGate(hw.settings.active[0], hw.settings.active[1]) : null;
   const timingMode = hw.epoch !== 0;
 
   let clockMs = 0;
@@ -288,7 +289,7 @@ export function LiveControlView({
             >
               <option value="1,2">G1 → G2</option>
               <option value="2,1">G2 → G1</option>
-              <option value="1,3">G1 → G3</option>
+              <option value="1,3">G1 → G2 → G3 (3 เกต)</option>
               <option value="0,0">เกตเดียว</option>
             </select>
           </div>
@@ -300,6 +301,47 @@ export function LiveControlView({
               {formatStopwatchMs(clockMs)}
             </div>
             <p className={`mt-2 text-sm ${subText}`}>{statusSubtitle}</p>
+            {midGate !== null && hw.connected && (
+              <div className="mt-2.5 flex flex-wrap items-center gap-2 text-xs">
+                {(() => {
+                  const startG = hw.settings.active[0];
+                  const finishG = hw.settings.active[1];
+                  const isRunning = hw.settings.pairSinceMs !== null;
+                  const s1 = isRunning
+                    ? hw.settings.pairSplit1Ms
+                    : hw.settings.pairLastSplit1Ms;
+                  const s2 = isRunning
+                    ? null
+                    : hw.settings.pairLastSplit2Ms;
+                  return (
+                    <>
+                      <span
+                        className={`rounded-full px-2.5 py-1 font-mono font-medium tabular-nums ${
+                          s1 !== null
+                            ? dark
+                              ? "bg-amber-500/20 text-amber-300"
+                              : "bg-amber-50 text-amber-800"
+                            : pillBg
+                        }`}
+                      >
+                        Split 1 (G{startG}→G{midGate}): {s1 !== null ? formatClockMs(s1) : "—"}
+                      </span>
+                      <span
+                        className={`rounded-full px-2.5 py-1 font-mono font-medium tabular-nums ${
+                          s2 !== null
+                            ? dark
+                              ? "bg-emerald-500/20 text-emerald-300"
+                              : "bg-emerald-50 text-emerald-800"
+                            : pillBg
+                        }`}
+                      >
+                        Split 2 (G{midGate}→G{finishG}): {s2 !== null ? formatClockMs(s2) : "—"}
+                      </span>
+                    </>
+                  );
+                })()}
+              </div>
+            )}
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
@@ -355,6 +397,20 @@ export function LiveControlView({
                 >
                   ตัด G{hw.settings.active[0]} (ออกตัว)
                 </button>
+                {midGate !== null && (
+                  <button
+                    type="button"
+                    disabled={
+                      !timingMode ||
+                      hw.settings.pairSinceMs === null ||
+                      hw.settings.pairSplit1Ms !== null
+                    }
+                    onClick={() => simulator.triggerCrossGateSplit(midGate)}
+                    className="rounded-full bg-[#ff9f0a] px-3.5 py-1.5 text-xs font-semibold text-black disabled:opacity-40"
+                  >
+                    ตัด G{midGate} (Split กลาง)
+                  </button>
+                )}
                 <button
                   type="button"
                   disabled={!timingMode}

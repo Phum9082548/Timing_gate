@@ -67,9 +67,18 @@ export function setGateBit(bits: number, shift: number, mask: number, value: num
   return (bits & ~(mask << shift)) | ((value & mask) << shift);
 }
 
+export function getMiddleGate(startGate: number, finishGate: number): number | null {
+  if ((startGate === 1 && finishGate === 3) || (startGate === 3 && finishGate === 1)) {
+    return 2;
+  }
+  return null;
+}
+
 export function courseName(startGate: number, finishGate: number): string {
   if (!startGate) return "แยกแต่ละเกต";
   if (startGate === finishGate) return `เกต ${startGate} เริ่มและจบ`;
+  const mid = getMiddleGate(startGate, finishGate);
+  if (mid !== null) return `เกต ${startGate} → เกต ${mid} → เกต ${finishGate}`;
   return `เกต ${startGate} → เกต ${finishGate}`;
 }
 

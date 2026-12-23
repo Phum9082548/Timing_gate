@@ -8,6 +8,7 @@ import {
   formatSpeed,
   formatStopwatchMs,
   getGateBit,
+  getMiddleGate,
   HARDWARE_DEFAULTS,
   HARDWARE_FIELDS,
   parseRunnerCsv,
@@ -19,6 +20,7 @@ import {
   isGateLive,
   Phase3ProtocolState,
   type ParsedRunEvent,
+  type ParsedSplitEvent,
 } from "../src/lib/serial.ts";
 import {
   enqueueOutbox,
@@ -59,6 +61,10 @@ test("TC-UNIT-03: routeText and courseName", () => {
   assert.equal(courseName(0, 0), "แยกแต่ละเกต");
   assert.equal(courseName(1, 1), "เกต 1 เริ่มและจบ");
   assert.equal(courseName(1, 2), "เกต 1 → เกต 2");
+  assert.equal(courseName(1, 3), "เกต 1 → เกต 2 → เกต 3");
+  assert.equal(getMiddleGate(1, 3), 2);
+  assert.equal(getMiddleGate(3, 1), 2);
+  assert.equal(getMiddleGate(1, 2), null);
 });
 
 test("TC-UNIT-04: 17-bit Phase 3 settings encoding and README vectors", () => {
@@ -283,4 +289,73 @@ test("TC-UNIT-11: outbox deduplicates by hw_uid and flushes cleanly", () => {
 
   removeOutboxByHwUid("2/1/1/1");
   assert.equal(loadOutbox().length, 0);
+});
+
+test("TC-UNIT-12: Hybrid G1->G2->G3 split detection, abort reset, and simulator", () => {
+  const proto = new Phase3ProtocolState();
+  proto.snapshot.connected = true;
+  const splits: ParsedSplitEvent[] = [];
+  const runs: ParsedRunEvent[] = [];
+  proto.setCallbacks({
+    onSplit: (ev) => splits.push(ev),
+    onRun: (ev) => runs.push(ev),
+  });
+
+  proto.feedLine("M,888", 100);
+  proto.feedLine("C,1,3,8,8,8,14,14,1", 1000);
+  proto.feedLine("G,2,0,1,12000,150,85,0,0,888", 2000);
+  assert.equal(splits.length, 0);
+
+  // Rising edge on G2 beam triggers Split 1 once
+  proto.feedLine("G,2,1,1,12000,150,85,0,0,888", 5500);
+  proto.feedLine("G,2,1,1,12000,150,85,0,0,888", 5700);
+  assert.equal(splits.length, 1);
+  assert.equal(splits[0].gate_id, 2);
+  assert.equal(splits[0].split_ms, 4500);
+  assert.equal(proto.snapshot.settings.pairSplit1Ms, 4500);
+
+  // Finish on G3 locks Split 1 + Split 2 summing to total duration
+  proto.feedLine("R,3,888,9001,1,12000000,1", 13000);
+  assert.equal(runs.length, 1);
+  assert.equal(proto.snapshot.settings.pairResultMs, 12000);
+  assert.equal(proto.snapshot.settings.pairLastSplit1Ms, 4500);
+  assert.equal(proto.snapshot.settings.pairLastSplit2Ms, 7500);
+  assert.equal(proto.snapshot.settings.pairSplit1Ms, null);
+
+  // Finish without G2 beam clears last split values
+  proto.feedLine("C,1,3,8,8,8,14,14,1", 14000);
+  proto.feedLine("R,3,888,9001,2,11500000,1", 25000);
+  assert.equal(proto.snapshot.settings.pairLastSplit1Ms, null);
+  assert.equal(proto.snapshot.settings.pairLastSplit2Ms, null);
+
+  // Abort X,0 clears in-flight split
+  proto.feedLine("C,1,3,8,8,8,14,14,1", 30000);
+  proto.feedLine("G,2,0,1,12000,150,85,0,0,888", 30500);
+  proto.feedLine("G,2,1,1,12000,150,85,0,0,888", 33000);
+  assert.equal(proto.snapshot.settings.pairSplit1Ms, 3000);
+  proto.feedLine("X,0", 34000);
+  assert.equal(proto.snapshot.settings.pairSplit1Ms, null);
+
+  // HardwareSimulator 3-gate flow
+  const simProto = new Phase3ProtocolState();
+  simProto.snapshot.connected = true;
+  simProto.snapshot.simulated = true;
+  const sim = new HardwareSimulator((line) => {
+    simProto.feedLine(line, performance.now());
+  });
+  sim.start();
+  sim.sendCommand("!1,3,8,8,8\n");
+  sim.sendCommand("t");
+  sim.triggerCrossGateStart();
+  sim.triggerCrossGateSplit(2);
+  sim.triggerCrossGateFinish(10500);
+  assert.equal(simProto.snapshot.settings.pairResultMs, 10500);
+  assert.ok(simProto.snapshot.settings.pairLastSplit1Ms !== null);
+  assert.ok(simProto.snapshot.settings.pairLastSplit2Ms !== null);
+  assert.equal(
+    (simProto.snapshot.settings.pairLastSplit1Ms ?? 0) +
+      (simProto.snapshot.settings.pairLastSplit2Ms ?? 0),
+    10500
+  );
+  sim.stop();
 });
