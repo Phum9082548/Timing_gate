@@ -708,8 +708,8 @@ export default function AdminPage() {
 
   return (
     <div
-      className={`min-h-screen lg:flex ${
-        dark ? "bg-black text-white" : "bg-[#f5f5f7] text-[#1d1d1f]"
+      className={`min-h-screen bg-[var(--bg-grouped)] text-[var(--label)] lg:flex ${
+        dark ? "tg-dark" : ""
       }`}
     >
       <AdminSidebar
@@ -739,20 +739,12 @@ export default function AdminPage() {
       />
 
       <div className="flex-1">
-        {/* Top Toolbar matching admin_control.png */}
-        <header
-          className={`flex flex-wrap items-center justify-between gap-3 border-b px-6 py-3.5 ${
-            dark ? "border-white/10 bg-[#121214]" : "border-[#e5e5ea] bg-[#fbfbfd]"
-          }`}
-        >
-          <h1 className="text-lg font-bold tracking-tight">{VIEW_TITLES[activeView]}</h1>
+        {/* Top Toolbar (floating glass layer per HIG liquid-glass.md) */}
+        <header className="tg-glass sticky top-0 z-20 flex flex-wrap items-center justify-between gap-3 border-b px-6 py-3.5">
+          <h1 className="text-[18px] font-bold tracking-tight">{VIEW_TITLES[activeView]}</h1>
 
           {/* Segmented Distance Pill: 100 ม. | 200 ม. | 400 ม. */}
-          <div
-            className={`inline-flex rounded-xl p-1 ${
-              dark ? "bg-[#2c2c2e]" : "bg-[#e5e5ea]/80"
-            }`}
-          >
+          <div className="inline-flex rounded-[12px] bg-[var(--fill-2)] p-1">
             {[100, 200, 400].map((d) => {
               const active = Number(session.distance_m) === d;
               return (
@@ -760,14 +752,12 @@ export default function AdminPage() {
                   key={d}
                   type="button"
                   onClick={() => void updateSession({ distance_m: d })}
-                  className={`rounded-lg px-3.5 py-1 text-xs font-semibold transition ${
+                  className={`min-h-[30px] rounded-[9px] px-3.5 py-1 text-[13px] font-semibold transition ${
                     active
                       ? dark
                         ? "bg-[#48484a] text-white shadow-2xs"
-                        : "bg-white text-[#1d1d1f] shadow-2xs"
-                      : dark
-                      ? "text-neutral-400"
-                      : "text-[#6e6e73]"
+                        : "bg-white text-black shadow-2xs"
+                      : "text-[var(--label-2)] hover:text-[var(--label)]"
                   }`}
                 >
                   {d} ม.
@@ -776,31 +766,29 @@ export default function AdminPage() {
             })}
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {outboxCount > 0 && (
               <button
                 type="button"
                 onClick={() => void flushOutbox()}
-                className="inline-flex items-center gap-1 rounded-full bg-amber-500 px-3 py-1.5 text-xs font-semibold text-white"
+                className="inline-flex min-h-[34px] items-center gap-1 rounded-full bg-[#c93400] px-3.5 py-1.5 text-[12px] font-semibold text-white"
               >
-                <RefreshCw className="h-3 w-3" /> ซิงค์ค้าง {outboxCount}
+                <RefreshCw className="h-3.5 w-3.5" /> ซิงค์ค้าง {outboxCount}
               </button>
             )}
             <button
               type="button"
               onClick={() => setLogOpen((v) => !v)}
-              className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium transition ${
+              className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[12px] font-semibold transition ${
                 logOpen
-                  ? "bg-[#007aff] text-white"
-                  : dark
-                  ? "bg-white/10 text-white hover:bg-white/15"
-                  : "bg-[#e5e5ea]/80 text-[#1d1d1f] hover:bg-[#e5e5ea]"
+                  ? "bg-[var(--accent-fill)] text-white"
+                  : "bg-[var(--fill-2)] text-[var(--label)] hover:opacity-80"
               }`}
             >
               <Terminal className="h-3.5 w-3.5" />
               Log ฮาร์ดแวร์
               {errorCount > 0 && (
-                <span className="rounded-full bg-red-500 px-1.5 py-0.5 text-[10px] font-bold text-white tabular-nums">
+                <span className="rounded-full bg-[#d70015] px-1.5 py-0.5 text-[11px] font-bold text-white tabular-nums">
                   {errorCount}
                 </span>
               )}
@@ -816,18 +804,14 @@ export default function AdminPage() {
                   return next;
                 })
               }
-              className={`rounded-full px-3.5 py-1.5 text-xs font-medium transition ${
-                dark
-                  ? "bg-white/10 text-white hover:bg-white/15"
-                  : "bg-[#e5e5ea]/80 text-[#1d1d1f] hover:bg-[#e5e5ea]"
-              }`}
+              className="min-h-[34px] rounded-full bg-[var(--fill-2)] px-3.5 py-1.5 text-[12px] font-semibold text-[var(--label)] transition hover:opacity-80"
             >
               {dark ? "โหมดสว่าง" : "โหมดมืด"}
             </button>
             <button
               type="button"
               onClick={exportCsvNow}
-              className="rounded-full bg-[#007aff] px-4 py-1.5 text-xs font-semibold text-white hover:bg-[#0062cc]"
+              className="min-h-[34px] rounded-full bg-[var(--accent-fill)] px-4 py-1.5 text-[12px] font-semibold text-white transition hover:bg-[var(--accent-fill-hover)]"
             >
               ส่งออก CSV
             </button>
@@ -880,6 +864,19 @@ export default function AdminPage() {
                 if (error) pushLog("error", "db", `tg_admin_void_run: ${error.message}`);
                 await refreshData(session.id);
               }}
+              onDeleteRun={async (runId) => {
+                const { error } = await getSupabase().rpc("tg_admin_delete_run", {
+                  p_session_id: session.id,
+                  p_pin: pin,
+                  p_run_id: runId,
+                });
+                if (error) {
+                  pushLog("error", "db", `tg_admin_delete_run: ${error.message}`);
+                  throw new Error(error.message);
+                }
+                pushLog("info", "db", `ลบสถิติรอบ ${runId.slice(0, 8)} ถาวรแล้ว`);
+                await refreshData(session.id);
+              }}
               onAssignRun={async (runId, runnerId) => {
                 const { error } = await getSupabase().rpc("tg_admin_assign_run", {
                   p_session_id: session.id,
@@ -907,6 +904,19 @@ export default function AdminPage() {
                   p_restore_runner: false,
                 });
                 if (error) pushLog("error", "db", `tg_admin_void_run: ${error.message}`);
+                await refreshData(session.id);
+              }}
+              onDeleteRun={async (runId) => {
+                const { error } = await getSupabase().rpc("tg_admin_delete_run", {
+                  p_session_id: session.id,
+                  p_pin: pin,
+                  p_run_id: runId,
+                });
+                if (error) {
+                  pushLog("error", "db", `tg_admin_delete_run: ${error.message}`);
+                  throw new Error(error.message);
+                }
+                pushLog("info", "db", `ลบสถิติรอบ ${runId.slice(0, 8)} ถาวรแล้ว`);
                 await refreshData(session.id);
               }}
               onAssignRun={async (runId, runnerId) => {
@@ -979,7 +989,7 @@ export default function AdminPage() {
             }`}
           >
             <h3 className="text-lg font-bold">QR เช็กอินหน้าสนาม ({session.code})</h3>
-            <p className={`mt-1 text-xs ${dark ? "text-[#8e8e93]" : "text-[#86868b]"}`}>
+            <p className="mt-1 text-xs text-[var(--label-2)]">
               ให้นักวิ่งสแกนเพื่อกรอกชื่อเข้าคิวเอง หรือ Claim ชื่อจาก CSV
             </p>
             {publicOrigin.isLan && (

@@ -130,7 +130,7 @@ export default function JoinSessionPage() {
 
   if (loading) {
     return (
-      <main className="mx-auto max-w-md px-5 py-20 text-center text-sm text-[#86868b]">
+      <main className="mx-auto max-w-md px-5 py-20 text-center text-sm text-[var(--label-2)]">
         กำลังโหลดข้อมูลสนาม {code}...
       </main>
     );
@@ -146,12 +146,12 @@ export default function JoinSessionPage() {
 
   return (
     <main className="mx-auto max-w-md px-4 py-8">
-      <div className="mb-5 rounded-3xl border border-[#e5e5ea] bg-white p-6 shadow-2xs">
-        <span className="rounded-full bg-[#007aff]/10 px-2.5 py-0.5 text-xs font-semibold text-[#007aff]">
+      <div className="mb-5 rounded-3xl border border-[var(--separator)] bg-white p-6 shadow-2xs">
+        <span className="rounded-full bg-[#007aff]/10 px-2.5 py-0.5 text-xs font-semibold text-[var(--accent-text)]">
           {session.code} · {session.distance_m} ม.
         </span>
         <h1 className="mt-2 text-xl font-bold text-[#1d1d1f]">{session.title}</h1>
-        <p className="mt-1 text-xs text-[#86868b]">
+        <p className="mt-1 text-xs text-[var(--label-2)]">
           ลงทะเบียนครั้งเดียว ดูคิวและผลเวลาของคุณได้ทันทีบนมือถือ
         </p>
       </div>
@@ -160,7 +160,7 @@ export default function JoinSessionPage() {
         <button
           type="button"
           onClick={() => router.push(`/r/${savedToken}`)}
-          className="mb-5 flex w-full items-center justify-between rounded-2xl bg-[#007aff] p-4 text-left text-white shadow-xs"
+          className="mb-5 flex w-full items-center justify-between rounded-2xl bg-[var(--accent-fill)] p-4 text-left text-white shadow-xs"
         >
           <div>
             <div className="flex items-center gap-1.5 text-sm font-bold">
@@ -202,16 +202,16 @@ export default function JoinSessionPage() {
       )}
 
       {mode === "claim" && unclaimedRunners.length > 0 ? (
-        <div className="space-y-3 rounded-3xl border border-[#e5e5ea] bg-white p-5 shadow-2xs">
+        <div className="space-y-3 rounded-3xl border border-[var(--separator)] bg-white p-5 shadow-2xs">
           <input
             type="search"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="พิมพ์ชื่อ หรือ เลข Bib ของคุณ..."
-            className="w-full rounded-xl border border-[#e5e5ea] bg-[#f5f5f7] px-3.5 py-2.5 text-sm outline-none"
+            className="w-full rounded-xl border border-[var(--separator)] bg-[#f5f5f7] px-3.5 py-2.5 text-sm outline-none"
           />
           {session.allow_self_queue && (
-            <label className="flex items-center gap-2 text-xs text-[#86868b]">
+            <label className="flex items-center gap-2 text-xs text-[var(--label-2)]">
               <input
                 type="checkbox"
                 checked={autoEnqueue}
@@ -234,11 +234,11 @@ export default function JoinSessionPage() {
                     {r.bib_no ? `#${r.bib_no} ` : ""}
                     {r.display_name}
                   </div>
-                  <div className="text-xs text-[#86868b]">
+                  <div className="text-xs text-[var(--label-2)]">
                     {[r.gender, r.age_group].filter(Boolean).join(" · ") || "แตะเพื่อเลือก"}
                   </div>
                 </div>
-                <ArrowRight className="h-4 w-4 text-[#007aff]" />
+                <ArrowRight className="h-4 w-4 text-[var(--accent-text)]" />
               </button>
             ))}
           </div>
@@ -246,10 +246,10 @@ export default function JoinSessionPage() {
       ) : (
         <form
           onSubmit={handleJoin}
-          className="space-y-4 rounded-3xl border border-[#e5e5ea] bg-white p-5 shadow-2xs"
+          className="space-y-4 rounded-3xl border border-[var(--separator)] bg-white p-5 shadow-2xs"
         >
           <div>
-            <label className="mb-1 block text-xs font-medium text-[#86868b]">
+            <label className="mb-1 block text-xs font-medium text-[var(--label-2)]">
               ชื่อ-สกุล หรือ ชื่อเล่น *
             </label>
             <input
@@ -258,26 +258,26 @@ export default function JoinSessionPage() {
               onChange={(e) => setName(e.target.value)}
               placeholder="เช่น ต้น, สมชาย ใจดี"
               required
-              className="w-full rounded-xl border border-[#e5e5ea] bg-[#f5f5f7] px-3.5 py-3 text-base outline-none"
+              className="w-full rounded-xl border border-[var(--separator)] bg-[#f5f5f7] px-3.5 py-3 text-base outline-none"
             />
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="mb-1 block text-xs font-medium text-[#86868b]">เลข Bib</label>
+              <label className="mb-1 block text-xs font-medium text-[var(--label-2)]">เลข Bib</label>
               <input
                 type="text"
                 value={bib}
                 onChange={(e) => setBib(e.target.value)}
                 placeholder="เช่น 101"
-                className="w-full rounded-xl border border-[#e5e5ea] bg-[#f5f5f7] px-3.5 py-2.5 text-sm outline-none"
+                className="w-full rounded-xl border border-[var(--separator)] bg-[#f5f5f7] px-3.5 py-2.5 text-sm outline-none"
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-medium text-[#86868b]">เพศ</label>
+              <label className="mb-1 block text-xs font-medium text-[var(--label-2)]">เพศ</label>
               <select
                 value={gender}
                 onChange={(e) => setGender(e.target.value)}
-                className="w-full rounded-xl border border-[#e5e5ea] bg-[#f5f5f7] px-3.5 py-2.5 text-sm outline-none"
+                className="w-full rounded-xl border border-[var(--separator)] bg-[#f5f5f7] px-3.5 py-2.5 text-sm outline-none"
               >
                 <option value="">ไม่ระบุ</option>
                 <option value="ชาย">ชาย</option>
@@ -287,7 +287,7 @@ export default function JoinSessionPage() {
             </div>
           </div>
           <div>
-            <label className="mb-1 block text-xs font-medium text-[#86868b]">
+            <label className="mb-1 block text-xs font-medium text-[var(--label-2)]">
               อายุ / รุ่นอายุ (เลือกใส่ได้)
             </label>
             <input
@@ -295,7 +295,7 @@ export default function JoinSessionPage() {
               value={ageGroup}
               onChange={(e) => setAgeGroup(e.target.value)}
               placeholder="เช่น 22 ปี, U18"
-              className="w-full rounded-xl border border-[#e5e5ea] bg-[#f5f5f7] px-3.5 py-2.5 text-sm outline-none"
+              className="w-full rounded-xl border border-[var(--separator)] bg-[#f5f5f7] px-3.5 py-2.5 text-sm outline-none"
             />
           </div>
           {session.allow_self_queue && (
@@ -311,7 +311,7 @@ export default function JoinSessionPage() {
           <button
             type="submit"
             disabled={busy || session.status === "closed"}
-            className="flex w-full items-center justify-center gap-2 rounded-full bg-[#007aff] py-3.5 text-base font-semibold text-white hover:bg-[#0062cc] disabled:opacity-50"
+            className="flex w-full items-center justify-center gap-2 rounded-full bg-[var(--accent-fill)] py-3.5 text-base font-semibold text-white hover:bg-[var(--accent-fill-hover)] disabled:opacity-50"
           >
             {busy ? "กำลังสร้างบัตรนักวิ่ง..." : "ยืนยันและเปิดหน้าติดตามผล"}
             <ArrowRight className="h-5 w-5" />

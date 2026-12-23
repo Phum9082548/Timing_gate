@@ -32,13 +32,9 @@ export function AddRunnerModal({
   if (!open) return null;
 
   const parsedCsv = parseRunnerCsv(csvText);
-  const cardClass = dark
-    ? "bg-[#1c1c1e] border border-white/10 text-white"
-    : "bg-white border border-[#e5e5ea] text-[#1d1d1f]";
-  const inputClass = dark
-    ? "border-white/15 bg-[#2c2c2e] text-white"
-    : "border-[#e5e5ea] bg-[#f5f5f7] text-[#1d1d1f]";
-  const pillBg = dark ? "bg-white/10 text-neutral-200" : "bg-[#f2f2f7] text-[#1d1d1f]";
+  const cardClass = "bg-[var(--bg-cell)] border border-[var(--separator)] text-[var(--label)]";
+  const inputClass = "border-[var(--separator)] bg-[var(--fill-2)] text-[var(--label)]";
+  const pillBg = "bg-[var(--fill-2)] text-[var(--label)]";
 
   async function handleSingle(e: React.FormEvent) {
     e.preventDefault();
@@ -164,7 +160,7 @@ export function AddRunnerModal({
             <button
               type="submit"
               disabled={busy}
-              className="mt-2 w-full rounded-full bg-[#007aff] py-2.5 text-sm font-semibold text-white hover:bg-[#0062cc] disabled:opacity-50"
+              className="mt-2 w-full rounded-full bg-[var(--accent-fill)] py-2.5 text-sm font-semibold text-white hover:bg-[var(--accent-fill-hover)] disabled:opacity-50"
             >
               {busy ? "กำลังเพิ่ม..." : "เพิ่มนักวิ่ง"}
             </button>
@@ -173,7 +169,7 @@ export function AddRunnerModal({
           <div className="space-y-3">
             <div className="flex items-center justify-between text-xs">
               <span>รูปแบบ: bib, ชื่อ, เพศ, อายุ/รุ่น</span>
-              <label className="cursor-pointer rounded-full bg-[#007aff]/12 px-3 py-1 font-semibold text-[#007aff]">
+              <label className="cursor-pointer rounded-full bg-[#007aff]/12 px-3 py-1 font-semibold text-[var(--accent-text)]">
                 เลือกไฟล์ .csv
                 <input type="file" accept=".csv,text/csv" onChange={handleCsvFile} className="hidden" />
               </label>
@@ -197,7 +193,7 @@ export function AddRunnerModal({
               type="button"
               disabled={busy || parsedCsv.length === 0}
               onClick={handleCsvSubmit}
-              className="w-full rounded-full bg-[#007aff] py-2.5 text-sm font-semibold text-white disabled:opacity-40"
+              className="w-full rounded-full bg-[var(--accent-fill)] py-2.5 text-sm font-semibold text-white disabled:opacity-40"
             >
               นำเข้า {parsedCsv.length} รายชื่อ
             </button>

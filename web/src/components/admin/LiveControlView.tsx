@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { QrCode, Search, AlertTriangle, Undo2, X } from "lucide-react";
+import { QrCode, Search, AlertTriangle, Undo2, X, Trash2 } from "lucide-react";
 import type { QueueEntry, RunRecord, Runner, Session } from "@/lib/types";
 import type { HardwareSimulator, HardwareSnapshot } from "@/lib/serial";
 import { courseName, formatStopwatchMs } from "@/lib/format";
@@ -23,6 +23,7 @@ interface LiveControlViewProps {
   onQueueAction: (action: string, entryId?: string) => Promise<void>;
   onEnqueueRunner: (runnerId: string, slot?: "waiting" | "on_deck" | "running") => Promise<void>;
   onVoidRun: (runId: string, makeVoid: boolean, restoreRunner?: boolean) => Promise<void>;
+  onDeleteRun: (runId: string) => Promise<void>;
   onAssignRun: (runId: string, runnerId: string) => Promise<void>;
   onLoadTokens: () => Promise<void>;
 }
@@ -51,6 +52,7 @@ export function LiveControlView({
   onQueueAction,
   onEnqueueRunner,
   onVoidRun,
+  onDeleteRun,
   onAssignRun,
   onLoadTokens,
 }: LiveControlViewProps) {
@@ -168,11 +170,9 @@ export function LiveControlView({
     return () => window.removeEventListener("keydown", onKey);
   }, [onQueueAction, onVoidRun, runs, runningEntry]);
 
-  const cardClass = dark
-    ? "bg-[#1c1c1e] border border-white/10 text-white"
-    : "bg-white border border-[#e5e5ea] text-[#1d1d1f]";
-  const pillBg = dark ? "bg-white/10 text-neutral-200" : "bg-[#f2f2f7] text-[#1d1d1f]";
-  const subText = dark ? "text-neutral-400" : "text-[#86868b]";
+  const cardClass = "bg-[var(--bg-cell)] border border-[var(--separator)] text-[var(--label)]";
+  const pillBg = "bg-[var(--fill-2)] text-[var(--label)]";
+  const subText = "text-[var(--label-2)]";
   const origin = publicOrigin.origin;
 
   return (
@@ -200,9 +200,19 @@ export function LiveControlView({
                 await onVoidRun(lastVoidedId, false, false);
                 setLastVoidedId(null);
               }}
-              className="inline-flex items-center gap-1 rounded-full bg-[#34c759] px-3 py-1 text-xs font-semibold text-black"
+              className="inline-flex min-h-[32px] items-center gap-1 rounded-full bg-[#30d158] px-3 py-1 text-[12px] font-semibold text-black"
             >
               <Undo2 className="h-3.5 w-3.5" /> Undo
+            </button>
+            <button
+              type="button"
+              onClick={async () => {
+                await onDeleteRun(lastVoidedId);
+                setLastVoidedId(null);
+              }}
+              className="inline-flex min-h-[32px] items-center gap-1 rounded-full bg-[#d70015] px-3 py-1 text-[12px] font-semibold text-white"
+            >
+              <Trash2 className="h-3.5 w-3.5" /> ลบถาวร
             </button>
             <button
               type="button"
@@ -316,9 +326,9 @@ export function LiveControlView({
                 if (!timingMode) onSendCommand("t");
                 else if (runningEntry) void onQueueAction("advance");
               }}
-              className={`rounded-full px-6 py-2.5 text-sm font-semibold text-white shadow-xs transition disabled:opacity-45 ${
+              className={`min-h-[44px] rounded-full px-6 py-2.5 text-[15px] font-semibold text-white shadow-xs transition disabled:opacity-45 ${
                 timingMode
-                  ? "bg-[#34c759] hover:bg-[#2db84e]"
+                  ? "bg-[#248a3d] hover:bg-[#1e7433]"
                   : "bg-[#248a3d] hover:bg-[#1e7433]"
               }`}
             >
@@ -331,7 +341,7 @@ export function LiveControlView({
         {hw.simulated && simulator && (
           <div
             className={`mt-5 flex flex-wrap items-center gap-2 border-t pt-4 ${
-              dark ? "border-white/10" : "border-[#e5e5ea]"
+              dark ? "border-white/10" : "border-[var(--separator)]"
             }`}
           >
             <span className={`mr-1 text-xs font-medium ${subText}`}>จำลองตัดแสง:</span>
@@ -341,7 +351,7 @@ export function LiveControlView({
                   type="button"
                   disabled={!timingMode}
                   onClick={() => simulator.triggerCrossGateStart()}
-                  className="rounded-full bg-[#007aff] px-3.5 py-1.5 text-xs font-semibold text-white disabled:opacity-40"
+                  className="rounded-full bg-[var(--accent-fill)] px-3.5 py-1.5 text-xs font-semibold text-white disabled:opacity-40"
                 >
                   ตัด G{hw.settings.active[0]} (ออกตัว)
                 </button>
@@ -405,16 +415,28 @@ export function LiveControlView({
                 <button
                   type="button"
                   onClick={() => setAssigningRun(run)}
-                  className="rounded-full bg-[#007aff] px-3 py-1 text-xs font-semibold text-white"
+                  className="min-h-[32px] rounded-full bg-[var(--accent-fill)] px-3 py-1 text-[12px] font-semibold text-white hover:bg-[var(--accent-fill-hover)]"
                 >
                   ผูกชื่อ
                 </button>
                 <button
                   type="button"
                   onClick={() => void onVoidRun(run.id, true, false)}
-                  className={`rounded-full px-2.5 py-1 text-xs ${pillBg}`}
+                  className={`min-h-[32px] rounded-full px-2.5 py-1 text-[12px] font-medium ${pillBg}`}
                 >
                   Void
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (window.confirm("ลบสถิติที่เซนเซอร์พลาดรอบนี้ถาวรหรือไม่?")) {
+                      void onDeleteRun(run.id);
+                    }
+                  }}
+                  aria-label="ลบสถิตินี้"
+                  className="inline-flex min-h-[32px] items-center gap-1 rounded-full bg-[#d70015]/12 px-2.5 py-1 text-[12px] font-semibold text-[#d70015] dark:bg-[#ff453a]/20 dark:text-[#ff6961]"
+                >
+                  <Trash2 className="h-3.5 w-3.5" /> ลบ
                 </button>
               </div>
             ))}
@@ -493,7 +515,7 @@ export function LiveControlView({
                       type="button"
                       onClick={() => void onQueueAction("advance")}
                       title="คลิกเพื่อจบรอบและเลื่อนคิวถัดไป"
-                      className="rounded-full bg-[#007aff] px-4 py-1.5 text-xs font-semibold text-white transition hover:bg-[#0062cc]"
+                      className="min-h-[34px] rounded-full bg-[var(--accent-fill)] px-4 py-1.5 text-[12px] font-semibold text-white transition hover:bg-[var(--accent-fill-hover)]"
                     >
                       อยู่ในคิว
                     </button>
@@ -502,7 +524,7 @@ export function LiveControlView({
                       type="button"
                       onClick={() => void onQueueAction("promote_running", qInfo.entry.id)}
                       title="คลิกเพื่อส่งขึ้นวิ่งเลย"
-                      className="rounded-full bg-[#ff9500] px-4 py-1.5 text-xs font-semibold text-white transition hover:opacity-90"
+                      className="min-h-[34px] rounded-full bg-[#c93400] px-4 py-1.5 text-[12px] font-semibold text-white transition hover:opacity-90"
                     >
                       ถัดไป
                     </button>
@@ -512,7 +534,7 @@ export function LiveControlView({
                         type="button"
                         onClick={() => void onQueueAction("promote_running", qInfo.entry.id)}
                         title="คลิกเพื่อดึงขึ้นวิ่ง"
-                        className="rounded-full bg-[#007aff]/12 px-3.5 py-1.5 text-xs font-semibold text-[#007aff] transition hover:bg-[#007aff]/20"
+                        className="min-h-[34px] rounded-full bg-[var(--accent)]/14 px-3.5 py-1.5 text-[12px] font-semibold text-[var(--accent-text)] transition hover:opacity-85"
                       >
                         รอคิว #{qInfo.waitingIndex}
                       </button>
@@ -567,7 +589,7 @@ export function LiveControlView({
               สแกนเพื่อเปิดหน้าติดตามเวลาส่วนตัวบนมือถือ
             </p>
             {publicOrigin.isLan && publicOrigin.lanIp && (
-              <p className="mt-1 text-[11px] font-medium text-[#007aff]">
+              <p className="mt-1 text-[11px] font-medium text-[var(--accent-text)]">
                 LAN IP: {publicOrigin.lanIp} (ต่อ Wi-Fi เดียวกัน)
               </p>
             )}
@@ -591,7 +613,7 @@ export function LiveControlView({
                     href={`/r/${tokenMap[qrRunner.id]}`}
                     target="_blank"
                     rel="noreferrer"
-                    className="rounded-full bg-[#007aff] px-4 py-1.5 text-xs font-semibold text-white"
+                    className="rounded-full bg-[var(--accent-fill)] px-4 py-1.5 text-xs font-semibold text-white"
                   >
                     เปิดหน้ามือถือ
                   </a>
@@ -627,7 +649,7 @@ export function LiveControlView({
                     await onAssignRun(assigningRun.id, r.id);
                     setAssigningRun(null);
                   }}
-                  className={`flex w-full items-center justify-between rounded-xl px-3.5 py-2.5 text-left text-sm font-medium ${pillBg} hover:bg-[#007aff] hover:text-white`}
+                  className={`flex w-full items-center justify-between rounded-xl px-3.5 py-2.5 text-left text-sm font-medium ${pillBg} hover:bg-[var(--accent-fill)] hover:text-white`}
                 >
                   <span>{r.display_name}</span>
                   <span className="text-xs opacity-75">เลือก</span>

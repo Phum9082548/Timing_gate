@@ -69,27 +69,19 @@ export function AdminSidebar({
   const pct = gateLive && g && g.pct >= 0 ? g.pct : null;
 
   const navItemClass = (active: boolean) =>
-    `flex w-full items-center justify-between rounded-xl px-3.5 py-2.5 text-sm font-medium transition ${
+    `flex min-h-[40px] w-full items-center justify-between rounded-[12px] px-3.5 py-2 text-[14px] font-medium transition ${
       active
-        ? "bg-[#007aff] text-white shadow-xs"
-        : dark
-        ? "text-neutral-300 hover:bg-white/10"
-        : "text-[#1d1d1f] hover:bg-black/5"
+        ? "bg-[var(--accent-fill)] text-white shadow-xs"
+        : "text-[var(--label)] hover:bg-[var(--fill-2)]"
     }`;
 
-  const cardBg = dark
-    ? "bg-[#1c1c1e] border-white/10 text-neutral-100"
-    : "bg-white border-[#e5e5ea] text-[#1d1d1f]";
+  const cardBg = "bg-[var(--bg-cell)] border-[var(--separator)] text-[var(--label)]";
 
-  const subText = dark ? "text-neutral-400" : "text-[#86868b]";
+  const subText = "text-[var(--label-2)]";
 
   return (
     <aside
-      className={`flex w-full shrink-0 flex-col justify-between border-b p-4 lg:min-h-screen lg:w-[264px] lg:border-b-0 lg:border-r ${
-        dark
-          ? "border-white/10 bg-[#121214] text-neutral-100"
-          : "border-[#e5e5ea] bg-[#fbfbfd] text-[#1d1d1f]"
-      }`}
+      className="flex w-full shrink-0 flex-col justify-between border-b border-[var(--separator)] bg-[var(--bg-sidebar)] p-4 text-[var(--label)] lg:min-h-screen lg:w-[264px] lg:border-b-0 lg:border-r"
     >
       <div className="space-y-6">
         {/* Top Title */}
@@ -109,7 +101,7 @@ export function AdminSidebar({
             onClick={onSwitchSession}
             title="เปลี่ยน Session"
             className={`rounded-lg p-1.5 transition ${
-              dark ? "text-neutral-400 hover:bg-white/10" : "text-[#86868b] hover:bg-black/5"
+              dark ? "text-neutral-400 hover:bg-white/10" : "text-[var(--label-2)] hover:bg-black/5"
             }`}
           >
             <LogOut className="h-4 w-4" />
@@ -185,7 +177,7 @@ export function AdminSidebar({
                     onClick={() => onSelectGate(id)}
                     className={`rounded-lg py-1 text-[11px] font-semibold transition ${
                       selectedGate === id
-                        ? "bg-[#007aff] text-white"
+                        ? "bg-[var(--accent-fill)] text-white"
                         : dark
                         ? "bg-white/5 text-neutral-300 hover:bg-white/10"
                         : "bg-[#f5f5f7] text-[#6e6e73] hover:bg-black/5"
@@ -273,7 +265,7 @@ export function AdminSidebar({
                     onClick={() => onChangeView("settings")}
                     className={`inline-flex items-center justify-center gap-1 rounded-xl py-1.5 text-xs font-medium transition ${
                       activeView === "settings"
-                        ? "bg-[#007aff] text-white"
+                        ? "bg-[var(--accent-fill)] text-white"
                         : dark
                         ? "bg-white/10 hover:bg-white/15"
                         : "bg-[#f5f5f7] text-[#1d1d1f] hover:bg-[#e5e5ea]"
@@ -344,14 +336,14 @@ export function AdminSidebar({
               onClick={onOpenSessionQr}
               className={`inline-flex items-center justify-center gap-1 rounded-xl border py-2 text-xs font-medium transition ${cardBg}`}
             >
-              <QrCode className="h-3.5 w-3.5 text-[#007aff]" /> QR สนาม
+              <QrCode className="h-3.5 w-3.5 text-[var(--accent-text)]" /> QR สนาม
             </button>
             <Link
               href={`/board/${session.code}`}
               target="_blank"
               className={`inline-flex items-center justify-center gap-1 rounded-xl border py-2 text-xs font-medium transition ${cardBg}`}
             >
-              <Tv className="h-3.5 w-3.5 text-[#007aff]" /> จอทีวี
+              <Tv className="h-3.5 w-3.5 text-[var(--accent-text)]" /> จอทีวี
             </Link>
           </div>
         </div>

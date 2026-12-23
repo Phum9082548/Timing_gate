@@ -25,7 +25,7 @@ export default function BoardIndexPage() {
   return (
     <main className="mx-auto max-w-md px-5 py-12">
       <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight text-[#1d1d1f]">
-        <Tv className="h-6 w-6 text-[#007aff]" /> เลือกสนามสำหรับจอ Display Board
+        <Tv className="h-6 w-6 text-[var(--accent-text)]" /> เลือกสนามสำหรับจอ Display Board
       </h1>
       <div className="mt-6 space-y-2.5">
         {sessions.map((s) => (
@@ -33,19 +33,19 @@ export default function BoardIndexPage() {
             key={s.id}
             type="button"
             onClick={() => router.push(`/board/${s.code}`)}
-            className="flex w-full items-center justify-between rounded-2xl border border-[#e5e5ea] bg-white p-4 text-left shadow-2xs transition hover:border-[#007aff]"
+            className="flex w-full items-center justify-between rounded-2xl border border-[var(--separator)] bg-white p-4 text-left shadow-2xs transition hover:border-[#007aff]"
           >
             <div>
               <div className="font-semibold text-[#1d1d1f]">{s.title}</div>
-              <div className="text-xs text-[#86868b]">
+              <div className="text-xs text-[var(--label-2)]">
                 {s.code} · {s.distance_m} ม.
               </div>
             </div>
-            <ArrowRight className="h-4 w-4 text-[#007aff]" />
+            <ArrowRight className="h-4 w-4 text-[var(--accent-text)]" />
           </button>
         ))}
         {sessions.length === 0 && (
-          <p className="text-sm text-[#86868b]">ยังไม่มี Session ที่เปิดอยู่</p>
+          <p className="text-sm text-[var(--label-2)]">ยังไม่มี Session ที่เปิดอยู่</p>
         )}
       </div>
     </main>

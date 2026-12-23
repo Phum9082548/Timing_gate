@@ -139,7 +139,7 @@ export function SessionGate({ onUnlocked }: SessionGateProps) {
 
   if (loading) {
     return (
-      <div className="mx-auto max-w-lg px-5 py-24 text-center text-sm text-[#86868b]">
+      <div className="mx-auto max-w-lg px-5 py-24 text-center text-sm text-[var(--label-2)]">
         กำลังโหลดรายการสนาม...
       </div>
     );
@@ -150,7 +150,7 @@ export function SessionGate({ onUnlocked }: SessionGateProps) {
       <div className="mb-6 flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-[#1d1d1f]">Timing Gate</h1>
-          <p className="text-sm text-[#86868b]">เลือกสนามเดิมหรือสร้างสนามวิ่งใหม่</p>
+          <p className="text-sm text-[var(--label-2)]">เลือกสนามเดิมหรือสร้างสนามวิ่งใหม่</p>
         </div>
         <span className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1 text-xs font-medium text-[#248a3d] shadow-2xs">
           <span className="h-2 w-2 rounded-full bg-[#34c759]" /> Supabase Connected
@@ -195,14 +195,14 @@ export function SessionGate({ onUnlocked }: SessionGateProps) {
       {tab === "unlock" && sessions.length > 0 ? (
         <form
           onSubmit={handleUnlock}
-          className="space-y-4 rounded-3xl border border-[#e5e5ea] bg-white p-6 shadow-2xs"
+          className="space-y-4 rounded-3xl border border-[var(--separator)] bg-white p-6 shadow-2xs"
         >
           <div>
-            <label className="mb-1.5 block text-xs font-medium text-[#86868b]">เลือกสนาม</label>
+            <label className="mb-1.5 block text-xs font-medium text-[var(--label-2)]">เลือกสนาม</label>
             <select
               value={selectedId}
               onChange={(e) => setSelectedId(e.target.value)}
-              className="w-full rounded-xl border border-[#e5e5ea] bg-[#f5f5f7] px-3.5 py-2.5 text-sm outline-none"
+              className="w-full rounded-xl border border-[var(--separator)] bg-[#f5f5f7] px-3.5 py-2.5 text-sm outline-none"
             >
               {sessions.map((s) => (
                 <option key={s.id} value={s.id}>
@@ -212,20 +212,20 @@ export function SessionGate({ onUnlocked }: SessionGateProps) {
             </select>
           </div>
           <div>
-            <label className="mb-1.5 block text-xs font-medium text-[#86868b]">รหัส PIN ผู้ดูแล</label>
+            <label className="mb-1.5 block text-xs font-medium text-[var(--label-2)]">รหัส PIN ผู้ดูแล</label>
             <input
               type="password"
               value={unlockPin}
               onChange={(e) => setUnlockPin(e.target.value)}
               placeholder="กรอก PIN (เช่น 1234)"
               required
-              className="w-full rounded-xl border border-[#e5e5ea] bg-[#f5f5f7] px-3.5 py-2.5 text-sm outline-none"
+              className="w-full rounded-xl border border-[var(--separator)] bg-[#f5f5f7] px-3.5 py-2.5 text-sm outline-none"
             />
           </div>
           <button
             type="submit"
             disabled={busy}
-            className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-[#007aff] py-3 text-sm font-semibold text-white hover:bg-[#0062cc] disabled:opacity-60"
+            className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-[var(--accent-fill)] py-3 text-sm font-semibold text-white hover:bg-[var(--accent-fill-hover)] disabled:opacity-60"
           >
             {busy ? "กำลังตรวจสอบ..." : "เปิดควบคุมสนาม"} <ArrowRight className="h-4 w-4" />
           </button>
@@ -233,31 +233,31 @@ export function SessionGate({ onUnlocked }: SessionGateProps) {
       ) : (
         <form
           onSubmit={handleCreate}
-          className="space-y-4 rounded-3xl border border-[#e5e5ea] bg-white p-6 shadow-2xs"
+          className="space-y-4 rounded-3xl border border-[var(--separator)] bg-white p-6 shadow-2xs"
         >
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="sm:col-span-2">
-              <label className="mb-1 block text-xs font-medium text-[#86868b]">ชื่องาน / รอบซ้อม</label>
+              <label className="mb-1 block text-xs font-medium text-[var(--label-2)]">ชื่องาน / รอบซ้อม</label>
               <input
                 type="text"
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 required
-                className="w-full rounded-xl border border-[#e5e5ea] bg-[#f5f5f7] px-3.5 py-2.5 text-sm outline-none"
+                className="w-full rounded-xl border border-[var(--separator)] bg-[#f5f5f7] px-3.5 py-2.5 text-sm outline-none"
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-medium text-[#86868b]">รหัสงานสั้น</label>
+              <label className="mb-1 block text-xs font-medium text-[var(--label-2)]">รหัสงานสั้น</label>
               <input
                 type="text"
                 value={code}
                 onChange={(e) => setCode(e.target.value.toUpperCase())}
                 placeholder="เว้นว่างเพื่อสุ่มอัตโนมัติ"
-                className="w-full rounded-xl border border-[#e5e5ea] bg-[#f5f5f7] px-3.5 py-2.5 text-sm uppercase outline-none"
+                className="w-full rounded-xl border border-[var(--separator)] bg-[#f5f5f7] px-3.5 py-2.5 text-sm uppercase outline-none"
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-medium text-[#86868b]">ระยะทาง (เมตร)</label>
+              <label className="mb-1 block text-xs font-medium text-[var(--label-2)]">ระยะทาง (เมตร)</label>
               <input
                 type="number"
                 min="1"
@@ -265,26 +265,26 @@ export function SessionGate({ onUnlocked }: SessionGateProps) {
                 value={distanceM}
                 onChange={(e) => setDistanceM(e.target.value)}
                 required
-                className="w-full rounded-xl border border-[#e5e5ea] bg-[#f5f5f7] px-3.5 py-2.5 text-sm outline-none"
+                className="w-full rounded-xl border border-[var(--separator)] bg-[#f5f5f7] px-3.5 py-2.5 text-sm outline-none"
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-medium text-[#86868b]">รูปแบบคิว</label>
+              <label className="mb-1 block text-xs font-medium text-[var(--label-2)]">รูปแบบคิว</label>
               <select
                 value={mode}
                 onChange={(e) => setMode(e.target.value as "event" | "training_loop")}
-                className="w-full rounded-xl border border-[#e5e5ea] bg-[#f5f5f7] px-3.5 py-2.5 text-sm outline-none"
+                className="w-full rounded-xl border border-[var(--separator)] bg-[#f5f5f7] px-3.5 py-2.5 text-sm outline-none"
               >
                 <option value="event">แข่ง / ทดสอบ</option>
                 <option value="training_loop">ซ้อมวนรอบ</option>
               </select>
             </div>
             <div>
-              <label className="mb-1 block text-xs font-medium text-[#86868b]">รูปแบบเกต</label>
+              <label className="mb-1 block text-xs font-medium text-[var(--label-2)]">รูปแบบเกต</label>
               <select
                 value={gateMode}
                 onChange={(e) => setGateMode(e.target.value as "cross_gate" | "single_gate")}
-                className="w-full rounded-xl border border-[#e5e5ea] bg-[#f5f5f7] px-3.5 py-2.5 text-sm outline-none"
+                className="w-full rounded-xl border border-[var(--separator)] bg-[#f5f5f7] px-3.5 py-2.5 text-sm outline-none"
               >
                 <option value="cross_gate">วิ่งข้ามเกต (G1 → G2)</option>
                 <option value="single_gate">เกตเดียว</option>
@@ -293,11 +293,11 @@ export function SessionGate({ onUnlocked }: SessionGateProps) {
             {gateMode === "cross_gate" && (
               <>
                 <div>
-                  <label className="mb-1 block text-xs font-medium text-[#86868b]">เกตเริ่ม</label>
+                  <label className="mb-1 block text-xs font-medium text-[var(--label-2)]">เกตเริ่ม</label>
                   <select
                     value={startGate}
                     onChange={(e) => setStartGate(e.target.value)}
-                    className="w-full rounded-xl border border-[#e5e5ea] bg-[#f5f5f7] px-3.5 py-2.5 text-sm outline-none"
+                    className="w-full rounded-xl border border-[var(--separator)] bg-[#f5f5f7] px-3.5 py-2.5 text-sm outline-none"
                   >
                     <option value="1">เกต 1</option>
                     <option value="2">เกต 2</option>
@@ -305,11 +305,11 @@ export function SessionGate({ onUnlocked }: SessionGateProps) {
                   </select>
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs font-medium text-[#86868b]">เกตจบ</label>
+                  <label className="mb-1 block text-xs font-medium text-[var(--label-2)]">เกตจบ</label>
                   <select
                     value={finishGate}
                     onChange={(e) => setFinishGate(e.target.value)}
-                    className="w-full rounded-xl border border-[#e5e5ea] bg-[#f5f5f7] px-3.5 py-2.5 text-sm outline-none"
+                    className="w-full rounded-xl border border-[var(--separator)] bg-[#f5f5f7] px-3.5 py-2.5 text-sm outline-none"
                   >
                     <option value="1">เกต 1</option>
                     <option value="2">เกต 2</option>
@@ -319,21 +319,21 @@ export function SessionGate({ onUnlocked }: SessionGateProps) {
               </>
             )}
             <div className="sm:col-span-2">
-              <label className="mb-1 block text-xs font-medium text-[#86868b]">PIN ผู้ดูแล</label>
+              <label className="mb-1 block text-xs font-medium text-[var(--label-2)]">PIN ผู้ดูแล</label>
               <input
                 type="text"
                 value={pin}
                 onChange={(e) => setPin(e.target.value)}
                 required
                 minLength={4}
-                className="w-full rounded-xl border border-[#e5e5ea] bg-[#f5f5f7] px-3.5 py-2.5 text-sm outline-none"
+                className="w-full rounded-xl border border-[var(--separator)] bg-[#f5f5f7] px-3.5 py-2.5 text-sm outline-none"
               />
             </div>
           </div>
           <button
             type="submit"
             disabled={busy}
-            className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-[#007aff] py-3 text-sm font-semibold text-white hover:bg-[#0062cc] disabled:opacity-60"
+            className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-[var(--accent-fill)] py-3 text-sm font-semibold text-white hover:bg-[var(--accent-fill-hover)] disabled:opacity-60"
           >
             {busy ? "กำลังสร้าง..." : "สร้างสนามและเริ่มใช้งาน"} <ArrowRight className="h-4 w-4" />
           </button>

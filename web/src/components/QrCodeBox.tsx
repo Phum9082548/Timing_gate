@@ -33,7 +33,7 @@ export function QrCodeBox({ value, size = 180, className = "" }: QrCodeBoxProps)
     return (
       <div
         style={{ width: size, height: size }}
-        className={`flex items-center justify-center rounded-xl border border-[#e5e5ea] bg-white text-xs text-[#86868b] ${className}`}
+        className={`flex items-center justify-center rounded-xl border border-[var(--separator)] bg-white text-[12px] text-[var(--label-2)] ${className}`}
       >
         QR...
       </div>
@@ -46,7 +46,7 @@ export function QrCodeBox({ value, size = 180, className = "" }: QrCodeBoxProps)
       width={size}
       height={size}
       alt={`QR ${value}`}
-      className={`rounded-xl border border-[#e5e5ea] bg-white p-1.5 ${className}`}
+      className={`rounded-xl border border-[var(--separator)] bg-white p-1.5 ${className}`}
     />
   );
 }

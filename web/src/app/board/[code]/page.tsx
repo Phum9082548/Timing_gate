@@ -263,9 +263,9 @@ export default function TracksideBoardPage() {
 
             <div className="flex items-center justify-between gap-4 rounded-3xl bg-white p-5 text-[#1d1d1f]">
               <div>
-                <div className="text-xs font-bold text-[#007aff]">SCAN TO JOIN & TRACK</div>
+                <div className="text-xs font-bold text-[var(--accent-text)]">SCAN TO JOIN & TRACK</div>
                 <div className="mt-1 text-lg font-bold">สแกนเข้าคิว & ดูผลบนมือถือ</div>
-                <div className="mt-1 font-mono text-sm font-semibold text-[#86868b]">
+                <div className="mt-1 font-mono text-sm font-semibold text-[var(--label-2)]">
                   รหัสงาน: {session.code}
                 </div>
               </div>

@@ -121,13 +121,9 @@ export function HardwareLogPanel({
     URL.revokeObjectURL(url);
   }
 
-  const panelClass = dark
-    ? "border-white/15 bg-[#1c1c1e] text-white"
-    : "border-[#d1d1d6] bg-white text-[#1d1d1f]";
-  const subBarClass = dark ? "border-white/10 bg-[#141416]" : "border-[#e5e5ea] bg-[#fbfbfd]";
-  const pillBase = dark
-    ? "bg-white/10 text-neutral-200 hover:bg-white/15"
-    : "bg-[#f2f2f7] text-[#1d1d1f] hover:bg-[#e5e5ea]";
+  const panelClass = "border-[var(--glass-border)] bg-[var(--bg-cell)] text-[var(--label)]";
+  const subBarClass = "tg-glass border-[var(--separator)]";
+  const pillBase = "bg-[var(--fill-2)] text-[var(--label)] hover:opacity-80";
 
   return (
     <div className="fixed inset-x-0 bottom-0 z-40 p-3 sm:p-4 pointer-events-none">
@@ -196,8 +192,8 @@ export function HardwareLogPanel({
                   key={key}
                   type="button"
                   onClick={() => setFilter(key)}
-                  className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
-                    active ? "bg-[#007aff] text-white" : pillBase
+                  className={`min-h-[30px] rounded-full px-3 py-1 text-[12px] font-semibold transition ${
+                    active ? "bg-[var(--accent-fill)] text-white" : pillBase
                   }`}
                 >
                   {label}
@@ -260,14 +256,14 @@ export function HardwareLogPanel({
           }`}
         >
           {filteredLogs.length === 0 ? (
-            <div className={`py-8 text-center text-xs ${dark ? "text-neutral-500" : "text-[#86868b]"}`}>
+            <div className="py-8 text-center text-xs text-[var(--label-2)]">
               ยังไม่มีรายการ Log ในตัวกรองนี้
             </div>
           ) : (
             <ul className="divide-y divide-black/5 dark:divide-white/5">
               {filteredLogs.map((entry) => (
                 <li key={entry.id} className="flex items-start gap-2 py-1.5 leading-relaxed">
-                  <span className={`shrink-0 tabular-nums ${dark ? "text-neutral-500" : "text-[#86868b]"}`}>
+                  <span className="shrink-0 tabular-nums text-[var(--label-2)]">
                     {entry.ts}
                   </span>
                   <span

@@ -488,20 +488,20 @@ export default function RunnerTrackerPage() {
 
                 <div className="space-y-2.5 tabular-nums">
                   <div>
-                    <div className="text-[11px] text-[#8e8e93]">รอบวิ่ง</div>
+                    <div className="text-[12px] text-[#a1a1a6]">รอบวิ่ง</div>
                     <div className="text-xl font-bold leading-tight text-[#fa114f]">
                       {myRuns.length}/10 <span className="text-xs font-semibold">LAPS</span>
                     </div>
                   </div>
                   <div>
-                    <div className="text-[11px] text-[#8e8e93]">เพซเร็วสุด</div>
+                    <div className="text-[12px] text-[#a1a1a6]">เพซเร็วสุด</div>
                     <div className="text-xl font-bold leading-tight text-[#a4ff00]">
                       {bestRun ? formatPace(bestRun.pace_sec_per_km).replace(" /km", "") : "—"}
                       <span className="ml-1 text-xs font-semibold">/KM</span>
                     </div>
                   </div>
                   <div>
-                    <div className="text-[11px] text-[#8e8e93]">ระยะรวม</div>
+                    <div className="text-[12px] text-[#a1a1a6]">ระยะรวม</div>
                     <div className="text-xl font-bold leading-tight text-[#00e5ff]">
                       {totalDistanceM} <span className="text-xs font-semibold">M</span>
                     </div>
@@ -518,7 +518,7 @@ export default function RunnerTrackerPage() {
                   <span>Avg Pace</span>
                   <ChevronRight className="h-3.5 w-3.5 text-[#a4ff00]" />
                 </div>
-                <div className="mt-1 text-[11px] text-[#8e8e93]">วันนี้</div>
+                <div className="mt-1 text-[12px] text-[#a1a1a6]">วันนี้</div>
                 <div className="mt-1 text-xl font-bold text-[#bf5af2] tabular-nums">
                   {avgPaceSec ? formatPace(avgPaceSec).replace(" /km", "") : "—"}
                   <span className="ml-1 text-xs">/KM</span>
@@ -545,7 +545,7 @@ export default function RunnerTrackerPage() {
                   <span>ระยะสะสม</span>
                   <ChevronRight className="h-3.5 w-3.5 text-[#a4ff00]" />
                 </div>
-                <div className="mt-1 text-[11px] text-[#8e8e93]">วันนี้</div>
+                <div className="mt-1 text-[12px] text-[#a1a1a6]">วันนี้</div>
                 <div className="mt-1 text-xl font-bold text-[#32ade6] tabular-nums">
                   {totalDistanceM}
                   <span className="ml-1 text-xs">M</span>
@@ -580,7 +580,7 @@ export default function RunnerTrackerPage() {
                   {latestRun ? (Number(latestRun.duration_ms) / 1000).toFixed(2) : "—"}
                   <span className="ml-1 text-xs">SEC</span>
                 </div>
-                <div className="mt-1 text-[11px] text-[#8e8e93]">
+                <div className="mt-1 text-[12px] text-[#a1a1a6]">
                   {latestRun
                     ? new Date(latestRun.recorded_at).toLocaleTimeString("th-TH", {
                         hour: "2-digit",
@@ -637,7 +637,7 @@ export default function RunnerTrackerPage() {
           <button
             type="button"
             onClick={() => setTab("stopwatch")}
-            className={`flex flex-col items-center gap-0.5 rounded-full py-2 text-[11px] font-medium transition ${
+            className={`flex flex-col items-center gap-0.5 rounded-full min-h-[44px] py-2 text-[12px] font-medium transition ${
               tab === "stopwatch" ? "bg-white/12 text-[#ff9f0a]" : "text-[#8e8e93]"
             }`}
           >
@@ -647,7 +647,7 @@ export default function RunnerTrackerPage() {
           <button
             type="button"
             onClick={() => setTab("summary")}
-            className={`flex flex-col items-center gap-0.5 rounded-full py-2 text-[11px] font-medium transition ${
+            className={`flex flex-col items-center gap-0.5 rounded-full min-h-[44px] py-2 text-[12px] font-medium transition ${
               tab === "summary" ? "bg-white/12 text-[#a4ff00]" : "text-[#8e8e93]"
             }`}
           >

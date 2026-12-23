@@ -61,11 +61,9 @@ export function LeaderboardTab({ session, runners, runs, dark }: LeaderboardTabP
   }, [runners, runs, session.distance_m, genderFilter, ageFilter]);
 
   const leaderUs = ranked[0]?.best.duration_us ?? 1;
-  const cardClass = dark
-    ? "bg-[#1c1c1e] border border-white/10 text-white"
-    : "bg-white border border-[#e5e5ea] text-[#1d1d1f]";
-  const segWrap = dark ? "bg-[#2c2c2e]" : "bg-[#e5e5ea]/75";
-  const subText = dark ? "text-neutral-400" : "text-[#86868b]";
+  const cardClass = "bg-[var(--bg-cell)] border border-[var(--separator)] text-[var(--label)]";
+  const segWrap = "bg-[var(--fill-2)]";
+  const subText = "text-[var(--label-2)]";
 
   const segBtn = (active: boolean) =>
     `rounded-lg px-3 py-1 text-xs font-medium transition ${
@@ -130,7 +128,7 @@ export function LeaderboardTab({ session, runners, runs, dark }: LeaderboardTabP
             <thead>
               <tr
                 className={`border-b text-xs ${
-                  dark ? "border-white/10" : "border-[#e5e5ea]"
+                  dark ? "border-white/10" : "border-[var(--separator)]"
                 } ${subText}`}
               >
                 <th className="pb-3 pr-4 font-medium">อันดับ</th>

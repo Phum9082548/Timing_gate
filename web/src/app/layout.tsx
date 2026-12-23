@@ -4,7 +4,7 @@ import "./globals.css";
 
 const notoSansThai = Noto_Sans_Thai({
   subsets: ["thai", "latin"],
-  weight: ["300", "400", "500", "600", "700"],
+  weight: ["400", "500", "600", "700"],
   variable: "--font-thai",
   display: "swap",
 });
@@ -17,13 +17,16 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  themeColor: "#f5f5f7",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#f2f2f7" },
+    { media: "(prefers-color-scheme: dark)", color: "#000000" },
+  ],
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="th" className={notoSansThai.variable}>
-      <body className="min-h-screen bg-[var(--bg)] text-[var(--ink)]">{children}</body>
+      <body className="min-h-screen bg-[var(--bg-grouped)] text-[var(--label)]">{children}</body>
     </html>
   );
 }

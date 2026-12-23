@@ -86,14 +86,10 @@ export function HardwareSettingsTab({
     }
   }
 
-  const cardClass = dark
-    ? "bg-[#1c1c1e] border border-white/10 text-white"
-    : "bg-white border border-[#e5e5ea] text-[#1d1d1f]";
-  const inputClass = dark
-    ? "border-white/15 bg-[#2c2c2e] text-white"
-    : "border-[#e5e5ea] bg-[#f5f5f7] text-[#1d1d1f]";
-  const pillBg = dark ? "bg-white/10 text-neutral-200" : "bg-[#f2f2f7] text-[#1d1d1f]";
-  const subText = dark ? "text-neutral-400" : "text-[#86868b]";
+  const cardClass = "bg-[var(--bg-cell)] border border-[var(--separator)] text-[var(--label)]";
+  const inputClass = "border-[var(--separator)] bg-[var(--fill-2)] text-[var(--label)]";
+  const pillBg = "bg-[var(--fill-2)] text-[var(--label)]";
+  const subText = "text-[var(--label-2)]";
 
   return (
     <div className="space-y-6">
@@ -106,7 +102,7 @@ export function HardwareSettingsTab({
           <button
             type="submit"
             disabled={savingSession}
-            className="rounded-full bg-[#007aff] px-4 py-1.5 text-xs font-semibold text-white"
+            className="min-h-[36px] rounded-full bg-[var(--accent-fill)] px-4 py-1.5 text-[13px] font-semibold text-white hover:bg-[var(--accent-fill-hover)]"
           >
             {savingSession ? "กำลังบันทึก..." : "บันทึก"}
           </button>
@@ -247,7 +243,7 @@ export function HardwareSettingsTab({
                     type="button"
                     onClick={() => setEditingGate(n)}
                     className={`rounded-full px-3.5 py-1.5 text-xs font-semibold ${
-                      editingGate === n ? "bg-[#007aff] text-white" : pillBg
+                      editingGate === n ? "bg-[var(--accent-fill)] text-white" : pillBg
                     }`}
                   >
                     เกต {n}
@@ -428,7 +424,7 @@ export function HardwareSettingsTab({
                 setConfirming(true);
                 onSendCommand("!" + draft.join(",") + "\n");
               }}
-              className="ml-auto rounded-full bg-[#007aff] px-5 py-2 text-xs font-semibold text-white disabled:opacity-40"
+              className="ml-auto rounded-full bg-[var(--accent-fill)] px-5 py-2 text-xs font-semibold text-white disabled:opacity-40"
             >
               {confirming ? "รอ Master ยืนยัน..." : "ส่งค่าไปยัง Master"}
             </button>
@@ -449,7 +445,7 @@ export function HardwareSettingsTab({
               <div
                 key={id}
                 className={`rounded-2xl border p-4 text-xs ${
-                  dark ? "border-white/10" : "border-[#e5e5ea]"
+                  dark ? "border-white/10" : "border-[var(--separator)]"
                 }`}
               >
                 <div className="mb-2 flex items-center justify-between">
