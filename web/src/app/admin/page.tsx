@@ -442,6 +442,8 @@ export default function AdminPage() {
     let device: SerialPortLike | null = null;
     let opened = false;
     let connectErrMsg: string | null = null;
+    let noDataTimer: ReturnType<typeof setTimeout> | null = null;
+    let rxBytes = 0;
     try {
       device = useKnown && knownPortRef.current ? knownPortRef.current : await nav.serial.requestPort();
       const info = device.getInfo();
@@ -454,19 +456,46 @@ export default function AdminPage() {
           ? info.usbProductId.toString(16).toUpperCase().padStart(4, "0")
           : "????";
       const vidPid = `VID:${vid} PID:${pid}`;
+      const isEspNativeUsb = info.usbVendorId === 0x303a && info.usbProductId === 0x1001;
       setUsbInfo(vidPid);
       pushLog("info", "usb", `เปิดพอร์ต USB (${vidPid}) ที่ 115200 baud...`);
 
       await device.open({ baudRate: 115200 });
       opened = true;
       portRef.current = device;
+      if (typeof device.setSignals === "function") {
+        try {
+          await device.setSignals({ dataTerminalReady: true, requestToSend: false });
+          pushLog("info", "usb", "ตั้งสัญญาณ DTR=ON, RTS=OFF สำเร็จ");
+        } catch (sigErr) {
+          const sigMsg = sigErr instanceof Error ? sigErr.message : String(sigErr);
+          pushLog("warn", "usb", `ตั้งสัญญาณ DTR/RTS ไม่สำเร็จ: ${sigMsg}`);
+        }
+      }
+
       const reader = device.readable?.getReader();
       if (!reader) throw new Error("Readable stream unavailable");
       readerRef.current = reader;
       protocolRef.current.reset(true, false);
       setHw({ ...protocolRef.current.snapshot });
+
+      // Wait briefly so ESP32-S3 USB-CDC / UART bridge finishes settling before sending '?'
+      await new Promise((resolve) => setTimeout(resolve, 250));
+      if (portRef.current !== device) return;
+
       pushLog("info", "usb", "เชื่อมต่อ USB สำเร็จ · ส่งคำสั่ง ?");
       await sendCommand("?");
+
+      noDataTimer = setTimeout(() => {
+        if (rxBytes === 0 && portRef.current === device) {
+          const hint = isEspNativeUsb
+            ? "พบพอร์ต ESP32-S3 Native USB (303A:1001) แต่ไม่มีข้อมูลส่งกลับ · ลองย้ายสายไปช่อง UART หรือแฟลชเฟิร์มแวร์แบบเปิด USB CDC On Boot"
+            : "เชื่อมต่อได้แต่ยังไม่ได้รับข้อมูล (0 bytes) เกิน 3.5 วินาที · ตรวจว่าแฟลช TimingGateMaster.ino แล้วและไม่มี Serial Monitor เปิดค้าง";
+          pushLog("warn", "usb", hint);
+          protocolRef.current.snapshot.notice = hint;
+          setHw({ ...protocolRef.current.snapshot });
+        }
+      }, 3500);
 
       const decoder = new TextDecoder();
       let buffer = "";
@@ -475,6 +504,17 @@ export default function AdminPage() {
         if (done) {
           pushLog("warn", "usb", "USB stream ปิดการเชื่อมต่อ (EOF)");
           break;
+        }
+        if (value && value.byteLength > 0) {
+          const isFirstChunk = rxBytes === 0;
+          rxBytes += value.byteLength;
+          if (isFirstChunk) {
+            if (noDataTimer) {
+              clearTimeout(noDataTimer);
+              noDataTimer = null;
+            }
+            pushLog("info", "usb", `รับข้อมูลชุดแรกจาก USB (${value.byteLength} bytes)`);
+          }
         }
         buffer += decoder.decode(value, { stream: true });
         const lines = buffer.split("\n");
@@ -498,6 +538,10 @@ export default function AdminPage() {
         pushLog("error", "usb", connectErrMsg);
       }
     } finally {
+      if (noDataTimer) {
+        clearTimeout(noDataTimer);
+        noDataTimer = null;
+      }
       if (readerRef.current) {
         try {
           readerRef.current.releaseLock();

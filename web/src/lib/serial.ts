@@ -18,6 +18,11 @@ export interface SerialPortLike {
   open(options: { baudRate: number }): Promise<void>;
   close(): Promise<void>;
   getInfo(): SerialPortInfoLike;
+  setSignals?(signals: {
+    dataTerminalReady?: boolean;
+    requestToSend?: boolean;
+    break?: boolean;
+  }): Promise<void>;
 }
 
 export interface NavigatorWithSerial {
