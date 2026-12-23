@@ -426,6 +426,11 @@ export function HardwareSettingsTab({
               onClick={() => {
                 setConfirming(true);
                 onSendCommand("!" + draft.join(",") + "\n");
+                void onUpdateSession({
+                  gate_mode: draft[0] === draft[1] ? "single_gate" : "cross_gate",
+                  start_gate: draft[0],
+                  finish_gate: draft[1],
+                });
               }}
               className="ml-auto rounded-full bg-[var(--accent-fill)] px-5 py-2 text-xs font-semibold text-white disabled:opacity-40"
             >

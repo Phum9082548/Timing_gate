@@ -4,7 +4,14 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useParams } from "next/navigation";
 import { getSupabase } from "@/lib/supabase";
 import type { QueueEntry, RunRecord, Runner, Session } from "@/lib/types";
-import { courseName, formatClockMs, formatPace, formatStopwatchMs, getMiddleGate } from "@/lib/format";
+import {
+  courseName,
+  formatClockMs,
+  formatPace,
+  formatSpeed,
+  formatStopwatchMs,
+  getMiddleGate,
+} from "@/lib/format";
 import { QrCodeBox } from "@/components/QrCodeBox";
 import { usePublicOrigin } from "@/lib/publicOrigin";
 import { Check, Maximize2, Minimize2 } from "lucide-react";
@@ -129,19 +136,6 @@ export default function TracksideBoardPage() {
   const onDeckEntry = queue.find((q) => q.status === "on_deck");
   const waitingEntries = queue.filter((q) => q.status === "waiting").slice(0, 4);
 
-  const top5 = useMemo(() => {
-    const best = new Map<string, RunRecord>();
-    for (const r of runs) {
-      if (!r.runner_id || r.duration_us <= 0) continue;
-      if (session && Number(r.distance_m) !== Number(session.distance_m)) continue;
-      const prev = best.get(r.runner_id);
-      if (!prev || r.duration_us < prev.duration_us) best.set(r.runner_id, r);
-    }
-    return Array.from(best.values())
-      .sort((a, b) => a.duration_us - b.duration_us)
-      .slice(0, 5);
-  }, [runs, session]);
-
   if (!session) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-black text-sm text-[#8e8e93]">
@@ -152,21 +146,35 @@ export default function TracksideBoardPage() {
 
   const runningIso = session.live_state?.pair_running_since_iso;
   const isRunning = Boolean(runningIso);
+  const latestRun = !isRunning ? runs[0] ?? null : null;
   const displayMs = runningIso
     ? Math.max(0, nowMs - new Date(runningIso).getTime())
-    : runs[0]
-    ? Number(runs[0].duration_ms)
+    : latestRun
+    ? Number(latestRun.duration_ms)
     : session.live_state?.pair_last_ms ?? 0;
 
-  const startGate =
-    session.live_state?.course_start_gate ??
-    (session.gate_mode === "cross_gate" ? session.start_gate : 0);
-  const finishGate =
-    session.live_state?.course_finish_gate ??
-    (session.gate_mode === "cross_gate" ? session.finish_gate : 0);
-  const midGate =
-    session.live_state?.course_mid_gate ?? getMiddleGate(startGate, finishGate);
+  const masterOnline = Boolean(session.live_state?.master_online);
+  const hasLiveCourse =
+    masterOnline &&
+    session.live_state?.course_start_gate !== undefined &&
+    session.live_state?.course_finish_gate !== undefined;
+  const startGate = hasLiveCourse
+    ? session.live_state.course_start_gate ?? 0
+    : session.gate_mode === "cross_gate"
+    ? session.start_gate
+    : 0;
+  const finishGate = hasLiveCourse
+    ? session.live_state.course_finish_gate ?? 0
+    : session.gate_mode === "cross_gate"
+    ? session.finish_gate
+    : 0;
+  const midGate = hasLiveCourse
+    ? session.live_state?.course_mid_gate ?? getMiddleGate(startGate, finishGate)
+    : getMiddleGate(startGate, finishGate);
   const isThreeGate = midGate !== null;
+  const isTwoGate =
+    !isThreeGate && startGate !== 0 && finishGate !== 0 && startGate !== finishGate;
+  const isSingleGate = !isThreeGate && !isTwoGate;
 
   const liveSplit1 = session.live_state?.pair_split1_ms ?? null;
   const lastSplit1 = session.live_state?.pair_last_split1_ms ?? null;
@@ -179,7 +187,7 @@ export default function TracksideBoardPage() {
   if (isRunning) {
     split1Display = liveSplit1 !== null ? liveSplit1 : displayMs;
     split2Display = liveSplit1 !== null ? Math.max(0, displayMs - liveSplit1) : null;
-    stage = liveSplit1 !== null ? "to_finish" : "to_mid";
+    stage = isThreeGate ? (liveSplit1 !== null ? "to_finish" : "to_mid") : "to_finish";
   } else {
     split1Display = lastSplit1;
     split2Display = lastSplit2;
@@ -187,9 +195,9 @@ export default function TracksideBoardPage() {
   }
 
   const gateOnlineMask = session.live_state?.gate_online_mask ?? 0;
-  const midOffline = Boolean(
-    session.live_state?.master_online && midGate !== null && !(gateOnlineMask & (1 << midGate))
-  );
+  const isGateOnline = (gid: number) =>
+    masterOnline && Boolean(gateOnlineMask & (1 << gid));
+  const midOffline = Boolean(masterOnline && midGate !== null && !isGateOnline(midGate));
   const joinUrl = `${publicOrigin.origin}/join/${session.code}`;
 
   const g1Done = stage === "to_mid" || stage === "to_finish" || stage === "finished";
@@ -198,6 +206,18 @@ export default function TracksideBoardPage() {
   const g2Active = stage === "to_mid";
   const g3Done = stage === "finished";
   const g3Active = stage === "to_finish";
+
+  const activeGateIds = isThreeGate
+    ? [startGate, midGate, finishGate]
+    : isTwoGate
+    ? [startGate, finishGate]
+    : [startGate || 1];
+
+  const courseLabel = isThreeGate
+    ? `G${startGate} → G${midGate} → G${finishGate}`
+    : isTwoGate
+    ? `G${startGate} → G${finishGate}`
+    : courseName(startGate, finishGate);
 
   return (
     <div className="min-h-screen bg-black p-6 text-white lg:p-10">
@@ -209,13 +229,9 @@ export default function TracksideBoardPage() {
               <span>
                 {session.code} · {session.distance_m} เมตร
               </span>
-              {startGate !== 0 && (
-                <span className="rounded-full bg-[#0a84ff]/15 px-2.5 py-0.5 text-xs font-bold text-[#64d2ff]">
-                  {isThreeGate
-                    ? `G${startGate} → G${midGate} → G${finishGate}`
-                    : courseName(startGate, finishGate)}
-                </span>
-              )}
+              <span className="rounded-full bg-[#0a84ff]/15 px-2.5 py-0.5 text-xs font-bold text-[#64d2ff]">
+                {courseLabel}
+              </span>
             </div>
             <h1 className="text-3xl font-bold tracking-tight">{session.title}</h1>
           </div>
@@ -256,13 +272,13 @@ export default function TracksideBoardPage() {
           {/* Giant Clock & Current Runner */}
           <section className="flex flex-col justify-between rounded-3xl border border-white/10 bg-[#1c1c1e] p-8 lg:col-span-7">
             <div>
-              {isThreeGate && (
-                <div className="mb-6 rounded-2xl border border-white/10 bg-black/40 p-4">
+              {isThreeGate ? (
+                <div className="mb-8 rounded-2xl border border-white/10 bg-black/40 p-5">
                   <div className="flex items-center justify-between gap-2">
-                    {/* G1 Start */}
+                    {/* Start Gate */}
                     <div className="flex flex-col items-center">
                       <div
-                        className={`flex h-11 w-11 items-center justify-center rounded-full border-2 font-mono text-sm font-bold transition ${
+                        className={`flex h-12 w-12 items-center justify-center rounded-full border-2 font-mono text-sm font-bold transition ${
                           g1Done
                             ? "border-[#30d158] bg-[#30d158] text-black"
                             : "border-white/25 bg-[#2c2c2e] text-white"
@@ -291,10 +307,10 @@ export default function TracksideBoardPage() {
                       />
                     </div>
 
-                    {/* G2 Split */}
+                    {/* Middle Gate */}
                     <div className="flex flex-col items-center">
                       <div
-                        className={`flex h-11 w-11 items-center justify-center rounded-full border-2 font-mono text-sm font-bold transition ${
+                        className={`flex h-12 w-12 items-center justify-center rounded-full border-2 font-mono text-sm font-bold transition ${
                           g2Done
                             ? "border-[#ff9f0a] bg-[#ff9f0a] text-black"
                             : g2Active
@@ -330,10 +346,10 @@ export default function TracksideBoardPage() {
                       />
                     </div>
 
-                    {/* G3 Finish */}
+                    {/* Finish Gate */}
                     <div className="flex flex-col items-center">
                       <div
-                        className={`flex h-11 w-11 items-center justify-center rounded-full border-2 font-mono text-sm font-bold transition ${
+                        className={`flex h-12 w-12 items-center justify-center rounded-full border-2 font-mono text-sm font-bold transition ${
                           g3Done
                             ? "border-[#30d158] bg-[#30d158] text-black shadow-[0_0_20px_rgba(48,209,88,0.45)]"
                             : g3Active
@@ -352,6 +368,65 @@ export default function TracksideBoardPage() {
                     </div>
                   </div>
                 </div>
+              ) : isTwoGate ? (
+                <div className="mb-8 rounded-2xl border border-white/10 bg-black/40 p-5">
+                  <div className="flex items-center justify-between gap-4">
+                    <div className="flex flex-col items-center">
+                      <div
+                        className={`flex h-12 w-12 items-center justify-center rounded-full border-2 font-mono text-sm font-bold transition ${
+                          g1Done
+                            ? "border-[#30d158] bg-[#30d158] text-black"
+                            : "border-white/25 bg-[#2c2c2e] text-white"
+                        }`}
+                      >
+                        {g1Done ? <Check className="h-5 w-5 stroke-[3]" /> : `G${startGate}`}
+                      </div>
+                      <div className="mt-1.5 text-[11px] font-bold tracking-wide text-[#8e8e93]">
+                        G{startGate} START
+                      </div>
+                      <div className="font-mono text-xs font-semibold tabular-nums text-white">
+                        {g1Done ? "00.000" : "—"}
+                      </div>
+                    </div>
+
+                    <div className="relative h-2 flex-1 overflow-hidden rounded-full bg-white/10">
+                      <div
+                        className={`h-full rounded-full transition-all duration-300 ${
+                          g3Done
+                            ? "w-full bg-[#30d158]"
+                            : g3Active
+                            ? "w-2/3 animate-pulse bg-[#30d158]"
+                            : "w-0"
+                        }`}
+                      />
+                    </div>
+
+                    <div className="flex flex-col items-center">
+                      <div
+                        className={`flex h-12 w-12 items-center justify-center rounded-full border-2 font-mono text-sm font-bold transition ${
+                          g3Done
+                            ? "border-[#30d158] bg-[#30d158] text-black shadow-[0_0_20px_rgba(48,209,88,0.45)]"
+                            : g3Active
+                            ? "animate-pulse border-[#30d158] bg-[#30d158]/20 text-[#30d158]"
+                            : "border-white/25 bg-[#2c2c2e] text-neutral-300"
+                        }`}
+                      >
+                        {g3Done ? <Check className="h-5 w-5 stroke-[3]" /> : `G${finishGate}`}
+                      </div>
+                      <div className="mt-1.5 text-[11px] font-bold tracking-wide text-[#30d158]">
+                        G{finishGate} FINISH
+                      </div>
+                      <div className="font-mono text-xs font-semibold tabular-nums text-white">
+                        {displayMs > 0 ? formatClockMs(displayMs) : "—"}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-white/10 bg-black/40 px-4 py-1.5 text-xs font-semibold text-[#64d2ff]">
+                  <span>{courseLabel}</span>
+                  <span className="text-[#8e8e93]">· ผ่านเกตเดิม 2 ครั้ง (เริ่ม–จบ)</span>
+                </div>
               )}
 
               <div className="text-xs font-semibold uppercase tracking-widest text-[#8e8e93]">
@@ -364,62 +439,6 @@ export default function TracksideBoardPage() {
               >
                 {formatStopwatchMs(displayMs)}
               </div>
-
-              {isThreeGate && (
-                <div className="mt-6 grid gap-3 sm:grid-cols-3">
-                  <div
-                    className={`rounded-2xl border p-4 ${
-                      g2Active
-                        ? "border-[#ff9f0a]/50 bg-[#ff9f0a]/12"
-                        : "border-white/10 bg-[#2c2c2e]"
-                    }`}
-                  >
-                    <div className="text-[11px] font-bold tracking-wide text-[#ff9f0a]">
-                      SPLIT 1 · G{startGate} → G{midGate}
-                    </div>
-                    <div className="mt-1 font-mono text-2xl font-bold tabular-nums text-white">
-                      {split1Display !== null ? formatClockMs(split1Display) : "—"}
-                    </div>
-                    <div className="mt-0.5 text-[11px] text-[#8e8e93]">
-                      {g2Active ? "กำลังวิ่งไปเกตกลาง" : "~Hybrid G2"}
-                    </div>
-                  </div>
-
-                  <div
-                    className={`rounded-2xl border p-4 ${
-                      g3Active
-                        ? "border-[#30d158]/50 bg-[#30d158]/12"
-                        : "border-white/10 bg-[#2c2c2e]"
-                    }`}
-                  >
-                    <div className="text-[11px] font-bold tracking-wide text-[#64d2ff]">
-                      SPLIT 2 · G{midGate} → G{finishGate}
-                    </div>
-                    <div className="mt-1 font-mono text-2xl font-bold tabular-nums text-white">
-                      {split2Display !== null ? formatClockMs(split2Display) : "—"}
-                    </div>
-                    <div className="mt-0.5 text-[11px] text-[#8e8e93]">
-                      {g3Active ? "กำลังเข้าเส้นชัย" : "ช่วงปลาย"}
-                    </div>
-                  </div>
-
-                  <div
-                    className={`rounded-2xl border p-4 ${
-                      g3Done
-                        ? "border-[#30d158]/40 bg-[#30d158]/10"
-                        : "border-white/10 bg-[#2c2c2e]"
-                    }`}
-                  >
-                    <div className="text-[11px] font-bold tracking-wide text-[#30d158]">
-                      TOTAL · G{startGate} → G{finishGate}
-                    </div>
-                    <div className="mt-1 font-mono text-2xl font-bold tabular-nums text-white">
-                      {displayMs > 0 ? formatClockMs(displayMs) : "—"}
-                    </div>
-                    <div className="mt-0.5 text-[11px] text-[#8e8e93]">เวลารวม (µs)</div>
-                  </div>
-                </div>
-              )}
             </div>
 
             <div className="mt-8 grid gap-4 border-t border-white/10 pt-6 sm:grid-cols-2">
@@ -453,51 +472,200 @@ export default function TracksideBoardPage() {
             )}
           </section>
 
-          {/* Top 5 + QR Join */}
+          {/* Gate Sections + QR Join */}
           <section className="flex flex-col justify-between gap-6 lg:col-span-5">
             <div className="rounded-3xl border border-white/10 bg-[#1c1c1e] p-6">
-              <h2 className="mb-4 text-base font-bold tracking-tight text-[#ff9f0a]">
-                TOP 5 FASTEST
-              </h2>
-              <div className="space-y-2.5">
-                {top5.map((r, idx) => {
-                  const owner = r.runner_id ? runnerMap.get(r.runner_id) : undefined;
-                  return (
+              <div className="mb-4 flex items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-base font-bold tracking-tight text-white">
+                    GATE SECTIONS
+                  </h2>
+                  <p className="text-xs text-[#8e8e93]">ช่วงเวลาแต่ละเกตตามการตั้งค่า</p>
+                </div>
+                <span className="rounded-full bg-[#0a84ff]/15 px-2.5 py-1 font-mono text-xs font-bold text-[#64d2ff]">
+                  {courseLabel}
+                </span>
+              </div>
+
+              <div className="space-y-3">
+                {isThreeGate && (
+                  <>
+                    {/* Section 1: G1 -> G2 */}
                     <div
-                      key={r.id}
-                      className="flex items-center justify-between rounded-2xl bg-[#2c2c2e] px-4 py-3"
+                      className={`flex items-center justify-between rounded-2xl border px-4 py-4 transition ${
+                        g2Active
+                          ? "border-[#ff9f0a]/60 bg-[#ff9f0a]/14 shadow-[0_0_24px_rgba(255,159,10,0.18)]"
+                          : "border-white/10 bg-[#2c2c2e]"
+                      }`}
                     >
-                      <div className="flex items-center gap-3">
-                        <span
-                          className={`font-mono text-base font-bold ${
-                            idx === 0 ? "text-[#ff453a]" : "text-[#8e8e93]"
-                          }`}
-                        >
-                          #{idx + 1}
-                        </span>
-                        <div>
-                          <div className="font-semibold text-white">
-                            {owner?.bib_no ? `#${owner.bib_no} ` : ""}
-                            {owner?.display_name ?? "ไม่ระบุ"}
-                          </div>
-                          <div className="text-xs font-medium text-[#bf5af2]">
-                            {formatPace(r.pace_sec_per_km)}
-                          </div>
+                      <div>
+                        <div className="text-xs font-bold tracking-wide text-[#ff9f0a]">
+                          SECTION 1 · G{startGate} → G{midGate}
+                        </div>
+                        <div className="mt-0.5 text-xs text-[#8e8e93]">
+                          {g2Active
+                            ? `กำลังวิ่งไปเกต ${midGate}`
+                            : split1Display !== null
+                            ? `ผ่านเกต ${midGate} (~Hybrid)`
+                            : `รอผ่านเกต ${midGate}`}
                         </div>
                       </div>
-                      <div
-                        className={`font-mono text-xl font-bold tabular-nums ${
-                          idx === 0 ? "text-[#30d158]" : "text-white"
-                        }`}
-                      >
-                        {formatStopwatchMs(Number(r.duration_ms))}
+                      <div className="font-mono text-3xl font-bold tabular-nums text-white">
+                        {split1Display !== null ? formatClockMs(split1Display) : "—"}
                       </div>
                     </div>
+
+                    {/* Section 2: G2 -> G3 */}
+                    <div
+                      className={`flex items-center justify-between rounded-2xl border px-4 py-4 transition ${
+                        g3Active
+                          ? "border-[#64d2ff]/60 bg-[#64d2ff]/14 shadow-[0_0_24px_rgba(100,210,255,0.18)]"
+                          : "border-white/10 bg-[#2c2c2e]"
+                      }`}
+                    >
+                      <div>
+                        <div className="text-xs font-bold tracking-wide text-[#64d2ff]">
+                          SECTION 2 · G{midGate} → G{finishGate}
+                        </div>
+                        <div className="mt-0.5 text-xs text-[#8e8e93]">
+                          {g3Active
+                            ? `กำลังเข้าเส้นชัยเกต ${finishGate}`
+                            : split2Display !== null
+                            ? "ช่วงปลาย"
+                            : `รอผ่านเกต ${midGate}`}
+                        </div>
+                      </div>
+                      <div className="font-mono text-3xl font-bold tabular-nums text-white">
+                        {split2Display !== null ? formatClockMs(split2Display) : "—"}
+                      </div>
+                    </div>
+
+                    {/* Total: G1 -> G3 */}
+                    <div
+                      className={`rounded-2xl border px-4 py-4 transition ${
+                        g3Done
+                          ? "border-[#30d158]/50 bg-[#30d158]/12"
+                          : "border-white/10 bg-[#2c2c2e]"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between">
+                        <div>
+                          <div className="text-xs font-bold tracking-wide text-[#30d158]">
+                            TOTAL · G{startGate} → G{finishGate}
+                          </div>
+                          <div className="mt-0.5 text-xs text-[#8e8e93]">
+                            {isRunning ? "กำลังจับเวลารวม" : "เวลารวม (µs)"}
+                          </div>
+                        </div>
+                        <div className="font-mono text-3xl font-bold tabular-nums text-[#30d158]">
+                          {displayMs > 0 ? formatStopwatchMs(displayMs) : "—"}
+                        </div>
+                      </div>
+                      {latestRun && (
+                        <div className="mt-2.5 flex flex-wrap gap-3 border-t border-white/10 pt-2 text-xs text-[#bf5af2]">
+                          <span>{formatPace(latestRun.pace_sec_per_km)}</span>
+                          <span className="text-[#8e8e93]">·</span>
+                          <span className="text-[#64d2ff]">
+                            {formatSpeed(latestRun.avg_speed_ms)}
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                  </>
+                )}
+
+                {isTwoGate && (
+                  <div
+                    className={`rounded-2xl border px-5 py-5 transition ${
+                      g3Active || g3Done
+                        ? "border-[#30d158]/50 bg-[#30d158]/12"
+                        : "border-white/10 bg-[#2c2c2e]"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div>
+                        <div className="text-xs font-bold tracking-wide text-[#30d158]">
+                          SECTION 1 · G{startGate} → G{finishGate}
+                        </div>
+                        <div className="mt-0.5 text-xs text-[#8e8e93]">
+                          {g3Active
+                            ? `กำลังวิ่งไป G${finishGate}`
+                            : "เวลารวม (µs)"}
+                        </div>
+                      </div>
+                      <div className="font-mono text-3xl font-bold tabular-nums text-white">
+                        {displayMs > 0 ? formatStopwatchMs(displayMs) : "—"}
+                      </div>
+                    </div>
+                    {latestRun && (
+                      <div className="mt-3 flex flex-wrap gap-3 border-t border-white/10 pt-2.5 text-xs">
+                        <span className="font-medium text-[#bf5af2]">
+                          {formatPace(latestRun.pace_sec_per_km)}
+                        </span>
+                        <span className="text-[#8e8e93]">·</span>
+                        <span className="font-medium text-[#64d2ff]">
+                          {formatSpeed(latestRun.avg_speed_ms)}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {isSingleGate && (
+                  <div className="rounded-2xl border border-white/10 bg-[#2c2c2e] px-5 py-5">
+                    <div className="flex items-center justify-between gap-2">
+                      <div>
+                        <div className="text-xs font-bold tracking-wide text-[#64d2ff]">
+                          SINGLE GATE · {startGate ? `G${startGate} → G${startGate}` : "แยกแต่ละเกต"}
+                        </div>
+                        <div className="mt-0.5 text-xs text-[#8e8e93]">
+                          ผ่านเกตเดิม 2 ครั้ง (เริ่ม–จบ)
+                        </div>
+                      </div>
+                      <div className="font-mono text-3xl font-bold tabular-nums text-white">
+                        {displayMs > 0 ? formatStopwatchMs(displayMs) : "—"}
+                      </div>
+                    </div>
+                    {latestRun && (
+                      <div className="mt-3 flex flex-wrap gap-3 border-t border-white/10 pt-2.5 text-xs">
+                        <span className="font-medium text-[#bf5af2]">
+                          {formatPace(latestRun.pace_sec_per_km)}
+                        </span>
+                        <span className="text-[#8e8e93]">·</span>
+                        <span className="font-medium text-[#64d2ff]">
+                          {formatSpeed(latestRun.avg_speed_ms)}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {/* Active Gates Status Row */}
+              <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-white/10 pt-4">
+                <span className="text-[11px] font-semibold uppercase tracking-wide text-[#8e8e93]">
+                  สถานะเกต:
+                </span>
+                {activeGateIds.map((gid) => {
+                  const online = isGateOnline(gid);
+                  return (
+                    <span
+                      key={gid}
+                      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 font-mono text-xs font-semibold ${
+                        online
+                          ? "bg-[#30d158]/15 text-[#30d158]"
+                          : "bg-[#2c2c2e] text-[#8e8e93]"
+                      }`}
+                    >
+                      <span
+                        className={`h-2 w-2 rounded-full ${
+                          online ? "bg-[#30d158]" : "bg-[#636366]"
+                        }`}
+                      />
+                      G{gid} {online ? "ON" : "OFF"}
+                    </span>
                   );
                 })}
-                {top5.length === 0 && (
-                  <p className="py-6 text-center text-sm text-[#8e8e93]">ยังไม่มีสถิติ</p>
-                )}
               </div>
             </div>
 
